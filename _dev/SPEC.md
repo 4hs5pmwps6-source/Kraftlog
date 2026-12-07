@@ -58,7 +58,7 @@ Collections: `workouts, plans, foodLog, foods, bodyweight, exercises`. Meta keys
 ### UI kit (`js/ui.js` + `css/base.css`)
 `h()` element builder, `icon(name)`, `header()`, `iconButton()`, `section()`, `emptyState()`, `sheet()` (bottom sheet),
 `confirmDialog()`, `actionSheet()` (option `selected: true` → check mark), `promptDialog()`,
-`toast()` (max. 2 visible; taps pass through except on the action button; toasts older than 1 s close on route change),
+`toast(msg, { type, duration, action, global })` (max. 2 visible; taps pass through except on the action button; on route change, toasts with an action and toasts older than 1 s close unless `global: true`),
 `stepper()`, `segmented()`, `field()`, `select()`,
 `toggle()`, `listRow()`, `listGroup()`, `ring()`, `spinner()`, `beep()`, `unlockAudio()`.
 CSS classes: `.card`, `.hero-card(.ai)`, `.stat-tile`, `.btn(.btn-primary|.btn-secondary|.btn-tinted|.btn-ai|.btn-danger|...)`,

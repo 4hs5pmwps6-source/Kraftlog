@@ -32,7 +32,7 @@ import {
 } from '../data/exercises.js';
 import { pickExercises } from '../exercise-picker.js';
 import {
-  GOALS, ACTIVITY_LEVELS, fmtNum, normalize, deepClone, uid, formatRelativeDay, formatDuration, weekStartKey,
+  GOALS, ACTIVITY_LEVELS, fmtNum, normalize, deepClone, uid, formatRelativeDay, formatDuration, weekStartKey, dateKey,
 } from '../util.js';
 
 const ROUTE = '#/plans/coach';
@@ -221,14 +221,12 @@ export function trainingSummary() {
     // Trainings je Kalenderwoche (Mo–So), älteste → aktuelle
     const perWeek = new Map();
     for (const w of recent) { const k = weekStartKey(new Date(w.startedAt)); perWeek.set(k, (perWeek.get(k) || 0) + 1); }
-    const keys = [];
-    for (let t = first; ; t += 7 * DAY_MS) {
-      const k = weekStartKey(new Date(t));
-      if (!keys.includes(k)) keys.push(k);
-      if (t > now) break;
-    }
+    // Kalenderwochen lokal zählen (ab 12 Uhr in 7-Tage-Schritten – robust bei Sommer-/Winterzeit)
     const thisWeek = weekStartKey(new Date(now));
-    const counts = keys.filter((k) => k <= thisWeek).map((k) => `${perWeek.get(k) || 0}${k === thisWeek ? ' (laufende Woche)' : ''}`);
+    const keys = [];
+    const cur = new Date(first); cur.setHours(12, 0, 0, 0);
+    for (let k = weekStartKey(cur); k <= thisWeek && keys.length < 60; cur.setDate(cur.getDate() + 7), k = weekStartKey(cur)) keys.push(k);
+    const counts = keys.map((k) => `${perWeek.get(k) || 0}${k === thisWeek ? ' (laufende Woche)' : ''}`);
     if (counts.length > 1) lines.push(`- Trainings pro Woche (älteste → aktuelle): ${counts.join(' · ')}`);
   }
 
@@ -283,7 +281,8 @@ export function trainingSummary() {
       : '- Keine deutliche Stagnation erkennbar.');
   }
 
-  const bw = bodyweightEntries().filter((b) => new Date(b.date).getTime() >= since);
+  const sinceKey = dateKey(new Date(since)); // b.date ist ein lokaler Tagesschlüssel – nicht als UTC parsen
+  const bw = bodyweightEntries().filter((b) => b.date >= sinceKey);
   if (bw.length >= 2) {
     lines.push(`- Körpergewicht in diesem Zeitraum: ${fmtNum(Number(bw[0].kg), 1)} → ${fmtNum(Number(bw[bw.length - 1].kg), 1)} kg`);
   }
@@ -341,7 +340,7 @@ const GUIDELINES = `# Leitlinien für den Plan
 
 function fieldRules() {
   return `- "sets", "repsMin", "repsMax" und "restSec" sind ganze Zahlen; "restSec" ist die Pause in Sekunden (z. B. 90 oder 150).
-- Halteübungen (z. B. Plank): "repsMin" und "repsMax" = 1, die Haltedauer steht in "note".
+- Halteübungen (z. B. Plank, Seitstütz): "repsMin" und "repsMax" sind die Haltedauer in Sekunden (z. B. 30 und 60).
 - "muscle" (Hauptmuskel) ist genau einer dieser Werte: ${Object.keys(MUSCLES).join(', ')}
 - "equipment" ist genau einer dieser Werte: ${Object.keys(EQUIPMENT).join(', ')}
 - Ein Eintrag in "days" pro Trainingstag der Woche, in sinnvoller Reihenfolge.
@@ -438,8 +437,8 @@ export const PLAN_SCHEMA = {
               properties: {
                 name: { type: 'string', description: 'Übungsname exakt wie in der Übungsliste' },
                 sets: { type: 'integer', description: 'Anzahl Arbeitssätze' },
-                repsMin: { type: 'integer', description: 'Untere Wiederholungsgrenze' },
-                repsMax: { type: 'integer', description: 'Obere Wiederholungsgrenze' },
+                repsMin: { type: 'integer', description: 'Untere Wiederholungsgrenze (bei Halteübungen: Sekunden)' },
+                repsMax: { type: 'integer', description: 'Obere Wiederholungsgrenze (bei Halteübungen: Sekunden)' },
                 restSec: { type: 'integer', description: 'Pause zwischen den Sätzen in Sekunden' },
                 note: { type: 'string', description: 'Kurzer Hinweis oder leerer Text' },
                 muscle: { type: 'string', enum: Object.keys(MUSCLES), description: 'Hauptmuskel' },
@@ -455,7 +454,7 @@ export const PLAN_SCHEMA = {
 
 export const PROPOSE_PLAN_TOOL = {
   name: 'propose_plan',
-  description: 'Zeigt dem Nutzer einen vollständigen Trainingsplan als Karte in der App an; er kann ihn mit einem Tipp als aktiven Plan übernehmen. Immer den kompletten Plan übergeben (alle Trainingstage einer Woche), auch bei Änderungen. Übungsnamen exakt aus der Übungsliste verwenden. sets, repsMin, repsMax und restSec sind ganze Zahlen (restSec in Sekunden); bei Halteübungen repsMin = repsMax = 1 und die Haltedauer in note.',
+  description: 'Zeigt dem Nutzer einen vollständigen Trainingsplan als Karte in der App an; er kann ihn mit einem Tipp als aktiven Plan übernehmen. Immer den kompletten Plan übergeben (alle Trainingstage einer Woche), auch bei Änderungen. Übungsnamen exakt aus der Übungsliste verwenden. sets, repsMin, repsMax und restSec sind ganze Zahlen (restSec in Sekunden); bei Halteübungen (Plank, Seitstütz) sind repsMin und repsMax die Haltedauer in Sekunden (z. B. 30 und 60).',
   strict: true,
   input_schema: PLAN_SCHEMA,
 };
@@ -766,8 +765,9 @@ function normalizeExercise(raw) {
   return {
     srcName: name,
     sets: Math.min(12, Math.max(1, sets || 3)),
-    repsMin: Math.min(100, Math.max(1, repsMin)),
-    repsMax: Math.min(100, Math.max(1, repsMax)),
+    // bis 600: bei Halteübungen sind es Sekunden – resolvePlan begrenzt je nach Übung
+    repsMin: Math.min(600, Math.max(1, repsMin)),
+    repsMax: Math.min(600, Math.max(1, repsMax)),
     restSec: Math.min(600, Math.max(15, Math.round((rest || 90) / 5) * 5)),
     note: textOf(getField(m, ['note', 'notes', 'hinweis', 'notiz', 'tipp', 'cue', 'kommentar', 'comment']), 300),
     muscle: toKey(getField(m, ['muscle', 'muskel', 'muskelgruppe', 'musclegroup', 'primarymuscle']), MUSCLES, MUSCLE_SYNONYMS),
@@ -878,6 +878,27 @@ export function matchExercise(name, hint = {}, index = buildIndex()) {
   return matchExerciseByName(name);
 }
 
+/**
+ * Wiederholungsbereich passend zur Übung. Halteübungen zählen Sekunden: Ältere Antworten (oder Claude-App-Pläne)
+ * schicken dort oft 1 Wdh. mit der Dauer im Hinweis („30–45 Sekunden halten“) – dann die Dauer übernehmen.
+ */
+function targetReps(e, timed) {
+  let lo = e.repsMin, hi = e.repsMax;
+  if (timed) {
+    if (hi < 10) {
+      const m = String(e.note || '').match(/(\d+)\s*(?:(?:-|–|—|bis)\s*(\d+)\s*)?(?:sekunden|sek|sec|s)(?![a-zäöüß])/i);
+      const mm = !m && String(e.note || '').match(/(\d+)\s*(?:(?:-|–|—|bis)\s*(\d+)\s*)?min/i);
+      if (m) { lo = Number(m[1]); hi = Number(m[2] || m[1]); }
+      else if (mm) { lo = Number(mm[1]) * 60; hi = Number(mm[2] || mm[1]) * 60; }
+      else { lo = 30; hi = 60; }
+    }
+    lo = Math.min(600, Math.max(5, lo)); hi = Math.min(600, Math.max(lo, hi));
+  } else {
+    lo = Math.min(100, lo); hi = Math.min(100, hi);
+  }
+  return { repsMin: lo, repsMax: Math.max(lo, hi) };
+}
+
 /** Ordnet allen Übungen IDs zu. overrides: { 'tag.übung': { id } | { remove: true } }. */
 export function resolvePlan(plan, overrides = {}) {
   const index = buildIndex();
@@ -893,6 +914,7 @@ export function resolvePlan(plan, overrides = {}) {
       const known = exerciseId ? getExercise(exerciseId) : null;
       return {
         ...e,
+        ...targetReps(e, known && !known.missing && known.timed),
         key,
         exerciseId: known && !known.missing ? exerciseId : null,
         name: known && !known.missing ? known.name : e.srcName,
@@ -1629,8 +1651,36 @@ async function startChatFromForm() {
   navigate(ROUTE + '/chat');
 }
 
+/** Position des letzten fallback-Blocks (serverseitiger Modellwechsel mitten in der Antwort), sonst −1. */
+function lastFallbackIdx(content) {
+  if (!Array.isArray(content)) return -1;
+  for (let i = content.length - 1; i >= 0; i--) if (content[i] && content[i].type === 'fallback') return i;
+  return -1;
+}
+
+/**
+ * Assistent-Nachricht so, wie sie im nächsten Request zurückgeht. Normalerweise unverändert (append-only, inkl.
+ * Thinking-Blöcken). Nach einem Modellwechsel mitten in der Antwort gelten die API-Regeln: Vor dem letzten
+ * fallback-Block werden thinking-, redacted_thinking-, tool_use- und andere interne Blöcke weggelassen; Text und der
+ * fallback-Block selbst bleiben an ihrer Stelle. Der gespeicherte Verlauf bleibt unverändert.
+ */
+function echoMessage(msg) {
+  if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.content)) return msg;
+  const fb = lastFallbackIdx(msg.content);
+  if (fb < 0) return msg;
+  return { ...msg, content: msg.content.filter((b, i) => i >= fb || (b && b.type === 'text')) };
+}
+
+/** Verlauf für die API: leere Assistent-Antworten auslassen (die API lehnt leere Nachrichten ab). */
+function apiHistory(messages) {
+  return messages.map(echoMessage).filter((m) => !(m.role === 'assistant' && Array.isArray(m.content) && !m.content.length));
+}
+
+/** tool_use-Blöcke einer Assistent-Nachricht – vor einem Modellwechsel abgebrochene zählen nicht. */
 function toolUses(msg) {
-  return msg && msg.role === 'assistant' && Array.isArray(msg.content) ? msg.content.filter((b) => b && b.type === 'tool_use') : [];
+  if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.content)) return [];
+  const fb = lastFallbackIdx(msg.content);
+  return msg.content.filter((b, i) => i > fb && b && b.type === 'tool_use');
 }
 
 function toolResultFor(chat, block) {
@@ -1672,9 +1722,10 @@ function runPending(chatArg) {
   saveChat(chat);
   callClaude({
     system: [{ type: 'text', text: chat.system, cache_control: { type: 'ephemeral' } }],
-    messages: [...chat.messages, userMsg],
+    messages: [...apiHistory(chat.messages), userMsg],
     tools: [PROPOSE_PLAN_TOOL],
     effort: 'medium',
+    maxTokens: 32000, // gestreamt – Platz für Denkphase + kompletten 6-Tage-Plan
   }).then((res) => {
     if (inflight === req) inflight = null;
     const cur = loadChat();
@@ -1950,17 +2001,28 @@ function renderChat(root, ctx) {
       }
       if (msg.role !== 'assistant') return;
       const blocks = Array.isArray(msg.content) ? msg.content : [{ type: 'text', text: String(msg.content || '') }];
+      // Modellwechsel mitten in der Antwort: Der Text davor wird vom Ersatzmodell fortgesetzt (direkt anhängen),
+      // abgebrochene Planvorschläge davor gelten nicht.
+      const fb = lastFallbackIdx(blocks);
       let textBuf = [];
+      let joinNext = false;
       const flushText = () => {
         const t = textBuf.join('\n\n').trim();
         if (t) items.push(h('div.co-msg.assistant', avatar(), h('div.co-bubble', renderMarkdown(t))));
         textBuf = [];
       };
-      for (const b of blocks) {
-        if (!b) continue;
-        if (b.type === 'text') textBuf.push(b.text || '');
-        else if (b.type === 'tool_use' && b.name === 'propose_plan') { flushText(); items.push(h('div.co-msg.assistant.co-msg-card', avatar(), planCard(b, chat))); }
-      }
+      blocks.forEach((b, i) => {
+        if (!b) return;
+        if (b.type === 'fallback') joinNext = textBuf.length > 0;
+        else if (b.type === 'text') {
+          if (joinNext) textBuf[textBuf.length - 1] += b.text || '';
+          else textBuf.push(b.text || '');
+          joinNext = false;
+        } else if (b.type === 'tool_use' && b.name === 'propose_plan' && i > fb) {
+          flushText(); joinNext = false;
+          items.push(h('div.co-msg.assistant.co-msg-card', avatar(), planCard(b, chat)));
+        }
+      });
       flushText();
       if (idx === lastIdx && !blocks.some((b) => b && (b.type === 'text' || b.type === 'tool_use'))) {
         items.push(h('div.co-msg.assistant', avatar(), h('div.co-bubble.muted', 'Claude hat keine Antwort geschrieben. Frag gern nochmal nach.')));

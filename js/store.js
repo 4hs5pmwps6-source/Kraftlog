@@ -60,23 +60,74 @@ function readAll(storeName) {
 }
 
 const pendingWrites = new Set();
+let reopening = null;
 
-function write(storeName, op, value) {
-  if (!db) return Promise.resolve();
-  const p = new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, 'readwrite');
-    const os = tx.objectStore(storeName);
-    if (op === 'put') os.put(value);
-    else if (op === 'delete') os.delete(value);
-    else if (op === 'clear') os.clear();
+/** Verbindung merken. iOS/Safari schließt sie u. U. im Hintergrund („Connection to Indexed Database server lost“). */
+function attach(d) {
+  db = d;
+  d.onclose = () => { if (db === d) db = null; };
+  d.onversionchange = () => { try { d.close(); } catch { /* egal */ } if (db === d) db = null; };
+  return d;
+}
+
+function reconnect() {
+  if (!reopening) reopening = openDb().then(attach).finally(() => { reopening = null; });
+  return reopening;
+}
+
+function isConnectionError(err) {
+  const name = err && err.name;
+  return name === 'InvalidStateError' || name === 'UnknownError' || /connection|closing|closed/i.test((err && err.message) || '');
+}
+
+function runTx(d, storeNames, fill) {
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction(storeNames, 'readwrite');
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Transaktion abgebrochen'));
-  }).catch((err) => { errorHandler(err); throw err; });
+    fill(tx);
+  });
+}
+
+/**
+ * Schreibtransaktion. Ist die Verbindung verloren, wird sie neu geöffnet und die Transaktion einmal wiederholt
+ * (retryFill: was beim zweiten Versuch geschrieben wird – Standard: dasselbe).
+ */
+function writeTx(storeNames, fill, retryFill = fill) {
+  if (!persistentOk) return Promise.resolve(); // nur Arbeitsspeicher (z. B. privater Modus)
+  const first = db && !reopening ? runTx(db, storeNames, fill) : Promise.reject(Object.assign(new Error('connection closed'), { name: 'InvalidStateError' }));
+  const p = first
+    .catch((err) => {
+      if (!isConnectionError(err)) throw err;
+      if (db) { try { db.close(); } catch { /* egal */ } db = null; }
+      return reconnect().then((d) => runTx(d, storeNames, retryFill));
+    })
+    .catch((err) => { errorHandler(err); throw err; });
   pendingWrites.add(p);
   const done = () => pendingWrites.delete(p);
   p.then(done, done);
   return p;
+}
+
+function currentRow(storeName, key) {
+  if (storeName === META) return cache.meta.has(key) ? { key, value: cache.meta.get(key) } : null;
+  return cache[storeName].get(key) || null;
+}
+
+function write(storeName, op, value) {
+  const key = op === 'put' ? (storeName === META ? value.key : value.id) : value;
+  return writeTx(storeName, (tx) => {
+    const os = tx.objectStore(storeName);
+    if (op === 'put') os.put(value);
+    else if (op === 'delete') os.delete(value);
+  }, (tx) => {
+    // Wiederholung: den *aktuellen* Stand aus dem Cache schreiben – so überschreibt ein später wiederholter
+    // Schreibvorgang nie einen neueren Wert.
+    const os = tx.objectStore(storeName);
+    const row = currentRow(storeName, key);
+    if (row) os.put(row); else os.delete(key);
+  });
 }
 
 function emit(keys, detail) {
@@ -104,7 +155,7 @@ export const store = {
   /** Muss einmal beim Start aufgerufen werden. */
   async init() {
     try {
-      db = await openDb();
+      attach(await openDb());
       for (const c of COLLECTIONS) {
         const rows = await readAll(c);
         for (const r of rows) cache[c].set(r.id, r);
@@ -225,36 +276,49 @@ export const store = {
     return data;
   },
 
-  /** Ersetzt alle Daten durch die Sicherung. Wirft Fehler bei ungültigem Format. */
+  /**
+   * Ersetzt alle Daten durch die Sicherung. Wirft Fehler bei ungültigem Format oder wenn nicht gespeichert werden
+   * konnte – dann bleiben die bisherigen Daten vollständig erhalten (eine einzige Transaktion: ganz oder gar nicht).
+   */
   async importAll(data) {
-    if (!data || data.app !== 'KraftLog' || !data.collections) throw new Error('Keine gültige KraftLog-Sicherung');
+    const invalid = () => new Error('Keine gültige KraftLog-Sicherung');
+    if (!data || data.app !== 'KraftLog' || !data.collections || typeof data.collections !== 'object') throw invalid();
+    if (data.meta != null && (typeof data.meta !== 'object' || Array.isArray(data.meta))) throw invalid();
     const keepApiKey = this.settings().apiKey;
+    const next = {};
     for (const c of COLLECTIONS) {
-      cache[c].clear();
-      await write(c, 'clear').catch(() => {});
-      for (const row of data.collections[c] || []) {
-        if (!row || !row.id) continue;
-        cache[c].set(row.id, row);
-        await write(c, 'put', row).catch(() => {});
-      }
+      const rows = data.collections[c];
+      if (rows != null && !Array.isArray(rows)) throw invalid();
+      next[c] = new Map();
+      for (const row of rows || []) if (row && typeof row === 'object' && row.id) next[c].set(row.id, row);
     }
-    const oldMetaKeys = [...cache.meta.keys()];
-    cache.meta.clear();
-    await write(META, 'clear').catch(() => {});
+    const nextMeta = new Map();
     for (const [k, v] of Object.entries(data.meta || {})) {
       if (v === undefined || v === null) continue;
-      const value = k === 'settings' ? { ...v, apiKey: keepApiKey } : v;
-      cache.meta.set(k, value);
-      await write(META, 'put', { key: k, value }).catch(() => {});
+      nextMeta.set(k, k === 'settings' ? { ...(typeof v === 'object' ? v : {}), apiKey: keepApiKey } : v);
     }
+    await writeTx([...COLLECTIONS, META], (tx) => {
+      for (const c of COLLECTIONS) {
+        const os = tx.objectStore(c);
+        os.clear();
+        for (const row of next[c].values()) os.put(row);
+      }
+      const ms = tx.objectStore(META);
+      ms.clear();
+      for (const [key, value] of nextMeta) ms.put({ key, value });
+    });
+    const oldMetaKeys = [...cache.meta.keys()];
+    for (const c of COLLECTIONS) cache[c] = next[c];
+    cache.meta = nextMeta;
     emitAll(oldMetaKeys, { type: 'import' });
   },
 
+  /** Löscht alles (eine Transaktion). Wirft Fehler, wenn nicht gelöscht werden konnte. */
   async clearAll() {
-    for (const c of COLLECTIONS) { cache[c].clear(); await write(c, 'clear').catch(() => {}); }
+    await writeTx([...COLLECTIONS, META], (tx) => { for (const name of [...COLLECTIONS, META]) tx.objectStore(name).clear(); });
+    for (const c of COLLECTIONS) cache[c].clear();
     const oldMetaKeys = [...cache.meta.keys()];
     cache.meta.clear();
-    await write(META, 'clear').catch(() => {});
     emitAll(oldMetaKeys, { type: 'clear' });
   },
 };

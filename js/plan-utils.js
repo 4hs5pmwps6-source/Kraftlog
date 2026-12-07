@@ -48,8 +48,10 @@ export function sanitizePlan(plan) {
       name: (d.name || `Tag ${i + 1}`).trim().slice(0, 60),
       focus: d.focus || '',
       exercises: (d.exercises || []).filter((e) => e.exerciseId).map((e) => {
-        const repsMin = clamp(Math.round(Number(e.repsMin) || 8), 1, 100);
-        const repsMax = clamp(Math.round(Number(e.repsMax) || repsMin), repsMin, 100);
+        // Halteübungen (Plank …): Sekunden statt Wiederholungen – wie im Plan-Editor bis 600
+        const maxReps = getExercise(e.exerciseId).timed ? 600 : 100;
+        const repsMin = clamp(Math.round(Number(e.repsMin) || 8), 1, maxReps);
+        const repsMax = clamp(Math.round(Number(e.repsMax) || repsMin), repsMin, maxReps);
         return {
           id: e.id || uid('pe_'),
           exerciseId: e.exerciseId,

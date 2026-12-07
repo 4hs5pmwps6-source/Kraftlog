@@ -451,22 +451,28 @@ export function spinner(text) {
 // ---------------------------------------------------------------------------
 
 let audioCtx = null;
+/** AudioContext holen und wecken. iOS meldet nach Hintergrund/Anruf 'interrupted' (nicht 'suspended'). */
+function audioContext() {
+  if (!audioCtx || audioCtx.state === 'closed') audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state !== 'running') {
+    try { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* ohne Ton weiter */ }
+  }
+  return audioCtx;
+}
 export function unlockAudio() {
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ctx = audioContext();
     // stiller Puffer, damit iOS den Kontext freischaltet
-    const b = audioCtx.createBuffer(1, 1, 22050);
-    const src = audioCtx.createBufferSource();
-    src.buffer = b; src.connect(audioCtx.destination); src.start(0);
+    const b = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = b; src.connect(ctx.destination); src.start(0);
   } catch { /* ohne Ton weiter */ }
 }
 
 /** Kurzer Signalton. pattern: Anzahl Pieptöne. */
 export function beep(pattern = 3) {
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    audioContext();
     const t0 = audioCtx.currentTime;
     for (let i = 0; i < pattern; i++) {
       const o = audioCtx.createOscillator();

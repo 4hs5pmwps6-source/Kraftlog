@@ -120,6 +120,9 @@ const PLAN_B = {
     { name: 'Unterkörper B', focus: 'Hintere Kette', exercises: [
       { name: 'Hip Thrust (Langhantel)', sets: 4, repsMin: 8, repsMax: 12, restSec: 90, note: '', muscle: 'gesaess', equipment: 'langhantel' },
       { name: 'Wadenheben sitzend', sets: 4, repsMin: 12, repsMax: 15, restSec: 60, note: '', muscle: 'waden', equipment: 'maschine' },
+      // Halteübungen: Sekunden (bis 600) – und ein Vorschlag im alten Format (1 Wdh., Dauer im Hinweis)
+      { name: 'Unterarmstütz (Plank)', sets: 3, repsMin: 45, repsMax: 120, restSec: 60, note: '', muscle: 'bauch', equipment: 'koerpergewicht' },
+      { name: 'Seitstütz', sets: 2, repsMin: 1, repsMax: 1, restSec: 45, note: '20–30 Sekunden pro Seite', muscle: 'bauch', equipment: 'koerpergewicht' },
     ] },
   ],
 };
@@ -137,10 +140,49 @@ const MSG_PLAN = apiMsg('msg_e2e_2', [
   { type: 'text', text: 'Danke! Ich setze auf einen **Ober-/Unterkörper-Split**. Überkopfdrücken ersetze ich durch die Maschine – die ist schulterfreundlicher.' },
   { type: 'tool_use', id: 'toolu_e2e_1', name: 'propose_plan', input: PLAN_B },
 ], 'tool_use');
-const MSG_FOLLOWUP = apiMsg('msg_e2e_3', [
+// Serverseitiger Modellwechsel mitten in der Antwort (Streaming): Der Teil vor dem fallback-Block bleibt im Inhalt,
+// das Ersatzmodell setzt den Text fort.
+const FALLBACK_BLOCK = { type: 'fallback', from: { model: 'claude-opus-5-5' }, to: { model: 'claude-opus-5' }, trigger: { type: 'refusal', category: null } };
+const MSG_FOLLOWUP = { ...apiMsg('msg_e2e_3', [
+  { type: 'thinking', thinking: '', signature: 'sig-e2e-CCC-pre' },
+  { type: 'text', text: 'Klar! Bizeps ergänze ich am ' },
+  { type: 'tool_use', id: 'toolu_e2e_pre', name: 'propose_plan', input: PLAN_B },
+  FALLBACK_BLOCK,
   { type: 'thinking', thinking: '', signature: 'sig-e2e-CCC' },
-  { type: 'text', text: 'Klar! Bizeps ergänze ich am **Oberkörper B** mit 3 × 10–12 Hammercurls.' },
+  { type: 'text', text: '**Oberkörper B** mit 3 × 10–12 Hammercurls.' },
+]), model: 'claude-opus-5' };
+const MSG_THANKS = apiMsg('msg_e2e_4', [
+  { type: 'thinking', thinking: '', signature: 'sig-e2e-DDD' },
+  { type: 'text', text: 'Gern! Viel Erfolg beim Training.' },
 ]);
+
+/** Antwort als Server-Sent Events, wie sie die Messages API beim Streamen liefert. */
+function sseBody(msg) {
+  const out = [];
+  const ev = (type, data) => out.push(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  const chunks = (str, n) => { const size = Math.max(1, Math.ceil(str.length / n)); const r = []; for (let i = 0; i < str.length; i += size) r.push(str.slice(i, i + size)); return r; };
+  ev('message_start', { message: { ...msg, content: [], stop_reason: null, stop_sequence: null, usage: { ...msg.usage, output_tokens: 1 } } });
+  ev('ping', {});
+  msg.content.forEach((b, index) => {
+    if (b.type === 'text') {
+      ev('content_block_start', { index, content_block: { type: 'text', text: '' } });
+      for (const t of chunks(b.text, 3)) ev('content_block_delta', { index, delta: { type: 'text_delta', text: t } });
+    } else if (b.type === 'thinking') {
+      ev('content_block_start', { index, content_block: { type: 'thinking', thinking: '', signature: '' } });
+      if (b.thinking) ev('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: b.thinking } });
+      ev('content_block_delta', { index, delta: { type: 'signature_delta', signature: b.signature } });
+    } else if (b.type === 'tool_use') {
+      ev('content_block_start', { index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } });
+      for (const j of chunks(JSON.stringify(b.input), 4)) ev('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: j } });
+    } else {
+      ev('content_block_start', { index, content_block: b });
+    }
+    ev('content_block_stop', { index });
+  });
+  ev('message_delta', { delta: { stop_reason: msg.stop_reason, stop_sequence: null }, usage: { output_tokens: msg.usage.output_tokens } });
+  ev('message_stop', {});
+  return out.join('');
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Browser
@@ -215,14 +257,20 @@ await context.route('https://api.anthropic.com/**', async (route) => {
   const msgs = body.messages || [];
   const last = msgs[msgs.length - 1];
   const lastHasToolResult = last && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result');
+  const lastText = last ? (typeof last.content === 'string' ? last.content : (last.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ')) : '';
   if (sys.includes('Verbindungstest')) {
     res = apiMsg('msg_e2e_test', [{ type: 'text', text: 'OK' }]);
+  } else if (/Danke/.test(lastText)) {
+    res = MSG_THANKS;
   } else if (msgs.length === 1) {
     res = MSG_QUESTION;
   } else if (lastHasToolResult) {
     res = MSG_FOLLOWUP;
   } else {
     res = MSG_PLAN;
+  }
+  if (body.stream) {
+    return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'request-id': 'req_e2e' }, body: sseBody(res) });
   }
   return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json', 'request-id': 'req_e2e' }, body: JSON.stringify(res) });
 });
@@ -596,10 +644,12 @@ await step('Training: Übung über die Auswahl hinzufügen', async () => {
   assert.ok(await c6.locator('.tr-set').count() >= 1, 'neue Übung hat keine Sätze');
   await setRow(c6, 0).locator('.tr-in-kg').fill('14');
   await setRow(c6, 0).locator('.tr-in-reps').fill('12');
-  await setRow(c6, 0).locator('.tr-check').click();
+  // Doppeltipp auf ✓ darf den Satz nicht gleich wieder entabhaken
+  await setRow(c6, 0).locator('.tr-check').dblclick();
   await page.locator('.tr-rest.show').waitFor();
   const rt = await db((store) => store.getMeta('restTimer'));
   assert.equal(rt.total, 90, 'Standard-Pause (90 s) für hinzugefügte Übung erwartet');
+  assert.match(await setRow(card(6), 0).getAttribute('class'), /\bdone\b/, 'Satz nach Doppeltipp nicht mehr abgehakt');
   await page.locator('.tr-rest-skip').click();
   await page.waitForFunction(() => !document.querySelector('.tr-rest.show'));
   await shot('workout-added-exercise');
@@ -859,6 +909,9 @@ await step('Profil: API-Schlüssel speichern & testen', async () => {
   assert.ok(c.headers['x-api-key'] === API_KEY || c.headers.authorization === `Bearer ${API_KEY}`, 'API-Schlüssel fehlt in der Anfrage');
   assert.equal(c.headers['anthropic-dangerous-direct-browser-access'], 'true');
   assert.equal(c.body.model, 'claude-opus-5-5');
+  assert.match(c.headers['anthropic-beta'] || '', /server-side-fallback-2026-07-01/, 'Beta-Header für den serverseitigen Fallback fehlt');
+  assert.equal(c.body.fallbacks, 'default');
+  assert.equal(c.body.stream, true, 'Anfragen ohne Schema sollen gestreamt werden');
   const st = await db((store) => store.settings().apiKey);
   assert.equal(st, API_KEY);
   await shot('profile-key-ok');
@@ -879,6 +932,9 @@ await step('Claude-Trainer Modus B: Chat mit Rückfrage', async () => {
   assert.equal(b.messages.length, 1);
   assert.equal(b.messages[0].role, 'user');
   assert.ok(!('budget_tokens' in (b.thinking || {})), 'budget_tokens wird von Opus 5.5 abgelehnt');
+  assert.equal(b.stream, true, 'Chat soll gestreamt werden (lange Planantworten)');
+  assert.equal(b.output_config && b.output_config.effort, 'medium');
+  assert.ok(b.tools.every((t) => t.strict === true && !t.eager_input_streaming), 'strict-Werkzeug ohne eager_input_streaming erwartet');
   assert.notEqual((b.tool_choice || {}).type, 'tool', 'erzwungenes tool_choice wird von Opus 5.5 abgelehnt');
   await shot('chat-question');
 });
@@ -901,11 +957,16 @@ await step('Claude-Trainer Modus B: Planvorschlag → übernehmen', async () => 
   const st = await db((store) => {
     const id = store.getMeta('activePlanId');
     const p = store.get('plans', id);
-    return { id, name: p && p.name, source: p && p.source, n: store.all('plans').length };
+    const reps = {};
+    for (const d of (p && p.days) || []) for (const e of d.exercises) reps[e.exerciseId] = [e.repsMin, e.repsMax];
+    return { id, name: p && p.name, source: p && p.source, n: store.all('plans').length, reps };
   });
   assert.equal(st.name, PLAN_B.name);
   assert.equal(st.source, 'claude');
   assert.equal(st.n, 2);
+  // Halteübungen: Sekunden – 120 s bleiben erhalten, „1 Wdh. + 20–30 Sekunden im Hinweis“ wird zu 20–30 s
+  assert.deepEqual(st.reps.plank, [45, 120], 'Plank-Dauer in Sekunden erwartet');
+  assert.deepEqual(st.reps.seitstuetz, [20, 30], 'Seitstütz-Dauer aus dem Hinweis erwartet');
   planBId = st.id;
   await shot('chat-adopted');
 });
@@ -913,7 +974,11 @@ await step('Claude-Trainer Modus B: Planvorschlag → übernehmen', async () => 
 await step('Claude-Trainer Modus B: Folgeanfrage beginnt mit tool_result', async () => {
   await page.locator('.co-chat-input').fill('Kannst du noch Bizeps ergänzen?');
   await page.locator('.co-send').click();
-  await page.locator('.co-msg.assistant .co-bubble', { hasText: 'Hammercurls' }).waitFor();
+  const fbBubble = page.locator('.co-msg.assistant .co-bubble', { hasText: 'Hammercurls' });
+  await fbBubble.waitFor();
+  // Text vor und nach dem Modellwechsel bildet eine Antwort; der abgebrochene Planvorschlag davor wird nicht angezeigt
+  assert.equal((await fbBubble.textContent()).trim(), 'Klar! Bizeps ergänze ich am Oberkörper B mit 3 × 10–12 Hammercurls.');
+  assert.equal(await page.locator('.co-plancard').count(), 1, 'Planvorschlag vor dem Modellwechsel darf nicht erscheinen');
   assert.equal(apiCalls.length, 4);
   const msgs = apiCalls[3].body.messages;
   assert.deepEqual(msgs.map((m) => m.role), ['user', 'assistant', 'user', 'assistant', 'user']);
@@ -925,6 +990,30 @@ await step('Claude-Trainer Modus B: Folgeanfrage beginnt mit tool_result', async
   assert.ok(last.content.some((c) => c.type === 'text' && /Bizeps/.test(c.text)), 'Nutzertext fehlt');
   assert.deepEqual(msgs[3].content, MSG_PLAN.content, 'Assistent-Nachricht mit tool_use muss unverändert zurückgehen');
   await shot('chat-followup');
+});
+
+await step('Claude-Trainer Modus B: Verlauf nach Modellwechsel (fallback) korrekt zurückschicken', async () => {
+  await page.locator('.co-chat-input').fill('Danke!');
+  await page.locator('.co-send').click();
+  await page.locator('.co-msg.assistant .co-bubble', { hasText: 'Viel Erfolg' }).waitFor();
+  assert.equal(apiCalls.length, 5);
+  const msgs = apiCalls[4].body.messages;
+  assert.deepEqual(msgs.map((m) => m.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user']);
+  assert.deepEqual(msgs[1].content, MSG_QUESTION.content);
+  assert.deepEqual(msgs[3].content, MSG_PLAN.content);
+  // vor dem letzten fallback-Block: thinking und tool_use weglassen, Text und fallback-Block bleiben an ihrer Stelle
+  assert.deepEqual(msgs[5].content, [
+    { type: 'text', text: 'Klar! Bizeps ergänze ich am ' },
+    FALLBACK_BLOCK,
+    { type: 'thinking', thinking: '', signature: 'sig-e2e-CCC' },
+    { type: 'text', text: '**Oberkörper B** mit 3 × 10–12 Hammercurls.' },
+  ]);
+  // kein tool_result für den abgebrochenen tool_use-Block
+  assert.deepEqual(msgs[6].content, [{ type: 'text', text: 'Danke!' }]);
+  // gespeicherter Verlauf bleibt vollständig (append-only)
+  const stored = await db((store) => store.getMeta('coachChat').messages[5].content);
+  assert.deepEqual(stored, MSG_FOLLOWUP.content);
+  await shot('chat-fallback');
 });
 
 // ---------------------------------------------------------------------------------------------------------------

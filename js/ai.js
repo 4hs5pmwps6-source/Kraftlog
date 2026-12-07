@@ -30,7 +30,11 @@ export class AiError extends Error {
 }
 
 /**
- * Ruft Claude auf (Messages API, nicht-streamend).
+ * Ruft Claude auf (Messages API).
+ * Ohne `schema` wird gestreamt und die fertige Nachricht abgewartet (finalMessage): Ein ganzer Plan mit Denkphase
+ * kann mehrere Minuten dauern – nicht-streamend kämen die Antwort-Header erst ganz am Ende, sodass Zeitlimits
+ * (SDK, iOS-Netzwerk, Mobilfunk) die Anfrage abbrechen und das SDK sie kostenpflichtig wiederholen würde.
+ * Mit `schema` (kurze strukturierte Antworten) bleibt es bei einer normalen Anfrage.
  * @param {object} o
  * @param {string|Array} o.system   System-Prompt
  * @param {Array} o.messages        Verlauf im API-Format [{role, content}]
@@ -50,7 +54,8 @@ export async function callClaude({ system, messages, tools, schema, effort = 'me
   const sdk = await loadSdk();
   const Anthropic = sdk.default;
   // dangerouslyAllowBrowser: bewusst – eigener Schlüssel, eigenes Gerät, keine Weitergabe an Dritte.
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 180_000 });
+  // timeout gilt bis zum Eintreffen der Antwort-Header (beim Streamen also nur für den Verbindungsaufbau).
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: schema ? 180_000 : 300_000 });
 
   const model = settings.aiModel || 'claude-opus-5-5';
   const params = {
@@ -68,7 +73,12 @@ export async function callClaude({ system, messages, tools, schema, effort = 'me
 
   let res;
   try {
-    res = await client.beta.messages.create(params, { signal });
+    if (schema) {
+      res = await client.beta.messages.create(params, { signal });
+    } else {
+      // Streamen + fertige Nachricht: Inhalte (thinking, tool_use, fallback …) kommen vollständig zurück.
+      res = await client.beta.messages.stream(params, { signal }).finalMessage();
+    }
   } catch (err) {
     throw toAiError(err, sdk);
   }
@@ -77,7 +87,7 @@ export async function callClaude({ system, messages, tools, schema, effort = 'me
     throw new AiError('Claude hat diese Anfrage abgelehnt. Bitte formuliere sie etwas anders.', { kind: 'refusal' });
   }
   if (res.stop_reason === 'max_tokens') {
-    throw new AiError('Die Antwort war zu lang und wurde abgeschnitten. Bitte versuche es mit weniger Trainingstagen oder einer kürzeren Anfrage.', { kind: 'truncated' });
+    throw new AiError('Die Antwort war zu lang und wurde abgeschnitten. Bitte versuche es mit einer kürzeren oder einfacheren Anfrage.', { kind: 'truncated' });
   }
   return res;
 }
@@ -95,17 +105,31 @@ export function responseJson(res) {
   }
 }
 
+const OVERLOADED_MSG = 'Claude ist gerade überlastet. Bitte gleich nochmal versuchen.';
+const OFFLINE_MSG = 'Keine Verbindung zu Claude. Bitte Internet prüfen.';
+
 function toAiError(err, sdk) {
+  if (err instanceof AiError) return err;
   const is = (name) => sdk[name] && err instanceof sdk[name];
-  if (is('APIUserAbortError')) return new AiError('Abgebrochen.', { kind: 'aborted', cause: err });
+  if (is('APIUserAbortError') || (err && err.name === 'AbortError')) return new AiError('Abgebrochen.', { kind: 'aborted', cause: err });
+  // Fehler-Ereignis mitten im Stream: APIError ohne HTTP-Status, aber mit Fehlertyp.
+  if (is('APIError') && err.status == null && err.type) {
+    if (err.type === 'overloaded_error' || err.type === 'api_error') return new AiError(OVERLOADED_MSG, { kind: 'overloaded', cause: err });
+    if (err.type === 'rate_limit_error') return new AiError('Zu viele Anfragen in kurzer Zeit. Bitte einen Moment warten.', { kind: 'ratelimit', cause: err });
+    return new AiError(`Fehler von Claude: ${err.apiMessage || err.type}`, { kind: 'unknown', cause: err });
+  }
   if (is('AuthenticationError')) return new AiError('Der API-Schlüssel ist ungültig. Bitte im Profil unter „Claude-Trainer“ prüfen.', { kind: 'auth', cause: err });
   if (is('PermissionDeniedError')) return new AiError('Der API-Schlüssel hat keine Berechtigung für dieses Modell.', { kind: 'auth', cause: err });
   if (is('PaymentRequiredError')) return new AiError('Dein Anthropic-Guthaben ist aufgebraucht. Bitte in der Anthropic Console aufladen.', { kind: 'auth', cause: err });
   if (is('RateLimitError')) return new AiError('Zu viele Anfragen in kurzer Zeit. Bitte einen Moment warten.', { kind: 'ratelimit', cause: err });
-  if (is('OverloadedError') || is('InternalServerError') || is('GatewayTimeoutError')) return new AiError('Claude ist gerade überlastet. Bitte gleich nochmal versuchen.', { kind: 'overloaded', cause: err });
+  if (is('OverloadedError') || is('InternalServerError') || is('GatewayTimeoutError') || is('ServiceUnavailableError')) return new AiError(OVERLOADED_MSG, { kind: 'overloaded', cause: err });
   if (is('APIConnectionTimeoutError')) return new AiError('Zeitüberschreitung – die Verbindung ist zu langsam.', { kind: 'offline', cause: err });
-  if (is('APIConnectionError')) return new AiError('Keine Verbindung zu Claude. Bitte Internet prüfen.', { kind: 'offline', cause: err });
-  if (is('BadRequestError')) return new AiError('Anfrage wurde abgelehnt: ' + (err.message || 'ungültige Anfrage'), { kind: 'badrequest', cause: err });
-  if (is('APIError')) return new AiError(`Fehler von Claude (${err.status ?? '?'}): ${err.message}`, { kind: 'unknown', cause: err });
+  if (is('APIConnectionError')) return new AiError(OFFLINE_MSG, { kind: 'offline', cause: err });
+  if (is('BadRequestError')) return new AiError('Anfrage wurde abgelehnt: ' + (err.apiMessage || err.message || 'ungültige Anfrage'), { kind: 'badrequest', cause: err });
+  if (is('APIError')) return new AiError(`Fehler von Claude (${err.status ?? '?'}): ${err.apiMessage || err.message}`, { kind: 'unknown', cause: err });
+  // Abbruch der Verbindung beim Lesen des Streams (iOS: „Load failed“, z. B. App im Hintergrund / Funkloch).
+  if (/load failed|networkerror|network error|failed to fetch|network connection was lost|internet connection appears/i.test(err?.message || '')) {
+    return new AiError(OFFLINE_MSG, { kind: 'offline', cause: err });
+  }
   return new AiError(err?.message || 'Unbekannter Fehler', { kind: 'unknown', cause: err });
 }

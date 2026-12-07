@@ -648,8 +648,12 @@ function createEditor({ getW, mode, commit, onAddExercise }) {
     return row;
   }
 
+  let lastTick = { setId: null, at: 0 };
   function toggleDone(exId, setId, refs) {
     unlockAudio();
+    // Doppeltipp: Die Karte wird nach dem Abhaken neu gezeichnet – der zweite Tipp würde den Satz sofort wieder
+    // „entabhaken“. Innerhalb von 600 ms nach dem Abhaken ignorieren.
+    if (lastTick.setId === setId && Date.now() - lastTick.at < 600) return;
     const { ex } = findEx(exId);
     if (!ex) return;
     const i = ex.sets.findIndex((x) => x.id === setId);
@@ -671,6 +675,7 @@ function createEditor({ getW, mode, commit, onAddExercise }) {
       }
       if (s.weight == null) s.weight = 0;
       s.done = true;
+      lastTick = { setId: s.id, at: Date.now() };
       propagate(ex, i);
       commit();
       renderCard(ex.id, { justDone: s.id });

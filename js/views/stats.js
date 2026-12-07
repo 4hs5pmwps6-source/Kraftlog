@@ -169,7 +169,7 @@ function workingSets(ex) {
 
 function durationSec(w) {
   const d = ((w.endedAt || w.startedAt) - w.startedAt) / 1000;
-  return d > 60 && d < 6 * 3600 ? d : null; // vergessene Trainings (z. B. 14 Std.) verfälschen den Schnitt nicht
+  return d >= 60 && d < 6 * 3600 ? d : null; // vergessene Trainings (z. B. 14 Std.) verfälschen den Schnitt nicht
 }
 
 function weekStreak(workouts) {
