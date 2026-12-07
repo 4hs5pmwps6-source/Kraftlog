@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KraftLog – Baufortschritt</title>
+<style>
+/* VOICE: ruhig, sachlich, ermutigend – ein Statusbildschirm im Stil der App selbst.
+   IDEA: eine Hantelstange, die sich mit Scheiben füllt – jeder Prozentpunkt ist Gewicht auf der Stange.
+   PICTURE: großer Ladebalken als Hantelstange + große Prozentzahl.
+   COLOUR and TYPE: KraftLog-Orange auf Weiß bzw. Schwarz, Systemschrift gerundet für Zahlen.
+   LAYOUT: eine Spalte – Zahl, Balken, aktuelle Tätigkeit, Schritte-Liste, Verlauf. */
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#0b0b0f,#fff);
+--ink2:light-dark(rgba(60,60,67,.72),rgba(235,235,245,.64));--ink3:light-dark(rgba(60,60,67,.45),rgba(235,235,245,.36));
+--fill:light-dark(rgba(120,120,128,.14),rgba(118,118,128,.26));--sep:light-dark(rgba(60,60,67,.14),rgba(84,84,88,.6));
+--accent:#ff5f1f;--accent2:#ff8a3d;--ok:light-dark(#24b852,#30d158)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow-x:clip;
+padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink2);font-weight:600;font-size:15px}
+.logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#ff8034,#f03e0a);display:grid;place-items:center}
+h1{font-size:clamp(30px,7vw,40px);line-height:1.08;letter-spacing:-.025em;margin:14px 0 4px;text-wrap:balance}
+.sub{color:var(--ink2);margin:0}
+.hero{background:var(--card);border-radius:24px;padding:22px 20px 20px;margin-top:20px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.05)}
+.pct{font:800 clamp(56px,16vw,84px)/1 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.pct small{font-size:.42em;color:var(--ink3);margin-left:2px}
+.eta{color:var(--ink2);font-size:15px;margin-top:4px}
+.bar{position:relative;height:30px;margin:22px 4px 6px;display:flex;align-items:center}
+.rod{position:absolute;left:0;right:0;height:10px;border-radius:5px;background:var(--fill)}
+.fillr{position:absolute;left:0;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--accent2),var(--accent));width:0;transition:width 1.2s cubic-bezier(.32,.72,0,1)}
+.cap{position:absolute;width:12px;height:30px;border-radius:4px;background:var(--fill)}
+.cap.l{left:-4px}.cap.r{right:-4px}
+.cap.on{background:var(--accent)}
+.now{display:flex;gap:12px;align-items:flex-start;margin-top:18px;padding-top:16px;border-top:.5px solid var(--sep)}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--accent);margin-top:7px;flex:none;box-shadow:0 0 0 0 rgba(255,95,31,.5);animation:p 1.8s infinite}
+.pulse.done{background:var(--ok);animation:none}
+@keyframes p{70%{box-shadow:0 0 0 10px rgba(255,95,31,0)}100%{box-shadow:0 0 0 0 rgba(255,95,31,0)}}
+.now b{display:block;font-size:17px}.now span{color:var(--ink2);font-size:15px}
+h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
+.list{background:var(--card);border-radius:16px;overflow:hidden}
+.step{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:52px;position:relative}
+.step+.step::before{content:"";position:absolute;top:0;left:52px;right:0;height:.5px;background:var(--sep)}
+.dot{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;border:2px solid var(--fill)}
+.step.done .dot{background:var(--ok);border-color:var(--ok)}
+.step.active .dot{border-color:var(--accent);border-top-color:transparent;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.step .t{flex:1}.step .t div{font-size:16px}.step .t small{display:block;color:var(--ink2);font-size:13px}
+.step.todo .t div{color:var(--ink2)}
+.step.active .t div{font-weight:600}
+.state{font-size:13px;font-weight:600;color:var(--ink3);white-space:nowrap}
+.step.done .state{color:var(--ok)}.step.active .state{color:var(--accent)}
+.log{background:var(--card);border-radius:16px;padding:6px 16px}
+.log p{margin:0;padding:10px 0;font-size:15px;display:flex;gap:12px}
+.log p+p{border-top:.5px solid var(--sep)}
+.log time{color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none;min-width:46px}
+.note{color:var(--ink3);font-size:13px;margin:14px 4px 0}
+.warn{background:rgba(255,159,10,.14);color:light-dark(#8a5300,#ffcc66);border-radius:12px;padding:10px 14px;font-size:14px;margin-top:14px}
+.use{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border-radius:16px;padding:12px 14px}
+.tile .k{font-size:13px;color:var(--ink2);font-weight:500}
+.tile .v{font:700 24px/1.15 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.tile .s{font-size:12px;color:var(--ink3)}
+.ubar{height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin-top:8px}
+.ubar span{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width 1s}
+.unote{background:var(--card);border-radius:16px;padding:12px 16px;margin-top:10px;font-size:15px;color:var(--ink2)}
+.unote b{color:var(--ink)}
+.unote a{color:var(--accent);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></div>KraftLog</div>
+  <h1>Ihre App wird gebaut</h1>
+  <p class="sub">Diese Seite aktualisiert sich von selbst.</p>
+
+  <section class="hero" aria-live="polite">
+    <div class="pct"><span id="pct">–</span><small>%</small></div>
+    <div class="eta" id="eta">Lade Fortschritt …</div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar">
+      <div class="rod"></div><div class="fillr" id="fill"></div>
+      <div class="cap l" id="capl"></div><div class="cap r" id="capr"></div>
+    </div>
+    <div class="now"><div class="pulse" id="pulse"></div><div><b id="cur">–</b><span id="upd"></span></div></div>
+    <div class="warn" id="warn" hidden></div>
+  </section>
+
+  <h2>Schritte</h2>
+  <div class="list" id="steps"></div>
+
+  <h2>Nutzung (Tokens)</h2>
+  <div class="use">
+    <div class="tile"><div class="k">Bisher erzeugt</div><div class="v" id="uout">–</div><div class="s">Ausgabe-Tokens</div></div>
+    <div class="tile"><div class="k">Geschätzt gesamt</div><div class="v" id="uest">–</div><div class="s">Ausgabe-Tokens bis fertig</div></div>
+  </div>
+  <div class="unote">
+    <div class="row"><b id="ushare">–</b> des geschätzten Bedarfs verbraucht</div>
+    <div class="ubar"><span id="ubar" style="width:0"></span></div>
+    <p id="utext" style="margin:10px 0 0"></p>
+    <p style="margin:8px 0 0">Ihr verbleibendes Kontingent sehen Sie unter <a href="https://claude.ai/settings/usage">claude.ai → Einstellungen → Nutzung</a>.</p>
+  </div>
+
+  <h2>Verlauf</h2>
+  <div class="log" id="log"><p><span>Noch keine Einträge.</span></p></div>
+  <p class="note">Der Fortschritt wird bei jedem Zwischenstand (etwa alle 5 Minuten) aktualisiert.</p>
+</div>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const STATE = { done: 'Fertig', active: 'Läuft', todo: 'Ausstehend' };
+  let last = null;
+
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function ago(iso) {
+    const t = Date.parse(iso); if (!t) return '';
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'gerade eben aktualisiert';
+    if (m < 60) return `aktualisiert vor ${m} Min.`;
+    const h = Math.floor(m / 60); return `aktualisiert vor ${h} Std. ${m % 60} Min.`;
+  }
+  function hhmm(iso) {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+  }
+
+  function render(s) {
+    last = s;
+    const pct = Math.max(0, Math.min(100, Math.round(Number(s.percent) || 0)));
+    $('pct').textContent = String(pct);
+    $('fill').style.width = pct + '%';
+    $('bar').setAttribute('aria-valuenow', String(pct));
+    $('capl').classList.toggle('on', pct > 0);
+    $('capr').classList.toggle('on', pct >= 100);
+    $('eta').textContent = String(s.eta || '');
+    $('cur').textContent = String(s.current || '');
+    $('pulse').classList.toggle('done', pct >= 100);
+    $('upd').textContent = s.updatedAt ? ' · ' + ago(String(s.updatedAt)) : '';
+    const steps = Array.isArray(s.steps) ? s.steps : [];
+    $('steps').replaceChildren(...steps.map((st) => {
+      const state = ['done', 'active', 'todo'].includes(st.state) ? st.state : 'todo';
+      const row = el('div', 'step ' + state);
+      const dot = el('div', 'dot');
+      if (state === 'done') dot.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+      const t = el('div', 't'); t.append(el('div', null, String(st.name || ''))); if (st.note) t.append(el('small', null, String(st.note)));
+      row.append(dot, t, el('span', 'state', STATE[state]));
+      return row;
+    }));
+    const u = s.usage || {};
+    const fmt = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.' : Math.round(n / 1000).toLocaleString('de-DE') + ' Tsd.'; };
+    if (u.outputTokens) {
+      $('uout').textContent = fmt(u.outputTokens);
+      $('uest').textContent = u.estimateLow && u.estimateHigh ? fmt(u.estimateLow).replace(' Mio.', '') + '–' + fmt(u.estimateHigh) : fmt(u.estimateHigh || 0);
+      const share = Math.min(100, Math.round((Number(u.outputTokens) || 0) / (Number(u.estimateHigh) || 1) * 100));
+      $('ushare').textContent = share + ' %';
+      $('ubar').style.width = share + '%';
+      $('utext').textContent = String(u.note || '');
+    }
+    const log = Array.isArray(s.log) ? s.log.slice(-10).reverse() : [];
+    if (log.length) $('log').replaceChildren(...log.map((e) => { const p = el('p'); const tm = el('time', null, hhmm(String(e.t || ''))); p.append(tm, el('span', null, String(e.text || ''))); return p; }));
+  }
+
+  setInterval(() => { if (last && last.updatedAt) $('upd').textContent = ' · ' + ago(String(last.updatedAt)); }, 30000);
+
+  (async () => {
+    for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++) await new Promise((r) => setTimeout(r, 100));
+    const db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+    if (!db) { $('eta').textContent = 'Live-Daten sind in dieser Ansicht nicht verfügbar. Bitte in claude.ai öffnen und anmelden.'; return; }
+    let timer = setTimeout(() => { $('warn').hidden = false; $('warn').textContent = 'Der Fortschritt ist gerade nicht erreichbar – die Anzeige ist evtl. nicht aktuell.'; }, 10000);
+    db.doc('build/status').onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) { clearTimeout(timer); $('warn').hidden = true; }
+      if (snap.exists) render(snap.data()); else $('eta').textContent = 'Noch keine Daten.';
+    }, () => { clearTimeout(timer); $('warn').hidden = false; $('warn').textContent = 'Live-Aktualisierung unterbrochen. Seite später neu öffnen.'; });
+  })();
+}
+</script>
+</body>
+</html>

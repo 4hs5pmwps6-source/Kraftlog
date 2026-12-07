@@ -140,9 +140,8 @@ export function dayCard(day, index, { onStart, isNext = false } = {}) {
     h('div.pl-day-head',
       h('span.pl-daynum', String(index + 1)),
       h('div.pl-day-titles',
-        h('div.pl-day-namerow',
-          h('h3.pl-day-name', day.name || `Tag ${index + 1}`),
-          isNext ? h('span.badge.accent', 'Als Nächstes') : null),
+        isNext ? h('span.pl-day-eyebrow', 'Als Nächstes') : null,
+        h('h3.pl-day-name', day.name || `Tag ${index + 1}`),
         h('p.pl-day-meta', meta),
         day.focus ? h('p.pl-day-focus', day.focus) : null),
       onStart && n ? h('button.btn.btn-small.pl-start' + (isNext ? '.btn-primary' : '.btn-tinted'), {
@@ -758,7 +757,7 @@ export function render(root, ctx) {
 
         h('div.list-group.mt-24',
           h('label.list-row',
-            h('span.list-row-icon', { style: '--icon-bg:var(--success)' }, icon('check', { size: 18, stroke: 2.6 })),
+            h('span.list-row-icon', { style: '--icon-bg:var(--accent)' }, icon('dumbbell', { size: 18, stroke: 2.4 })),
             h('span.list-row-main',
               h('span.list-row-title', 'Als aktiven Plan setzen'),
               h('span.list-row-subtitle', getActivePlan() ? 'Ersetzt deinen aktuellen Plan im Training-Tab' : 'Erscheint dann direkt im Training-Tab')),

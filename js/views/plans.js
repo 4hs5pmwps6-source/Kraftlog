@@ -178,10 +178,10 @@ function heroCard() {
       h('span.pl-hero-icon', icon('sparkles', { size: 24, stroke: 2.1 })),
       h('span.pl-hero-kicker', 'Persönlich für dich')),
     h('h2.pl-hero-title', 'Claude-Trainer'),
-    h('p.pl-hero-text', 'Lass dir einen Plan individuell zuschneiden – passend zu deinem Ziel, deiner Zeit, deinen Beschwerden und deinen bisherigen Leistungen.'),
+    h('p.pl-hero-text', 'Lass dir einen Plan individuell zuschneiden – passend zu Ziel, Zeit, Beschwerden und deinen bisherigen Leistungen.'),
     h('div.pl-hero-pills',
-      h('span.pl-hero-pill', icon('check', { size: 13, stroke: 3 }), 'Kein API-Schlüssel nötig'),
-      h('span.pl-hero-pill', icon('check', { size: 13, stroke: 3 }), 'Nutzt deine Trainingsdaten')),
+      h('span.pl-hero-pill', icon('check', { size: 13, stroke: 3 }), 'Ohne API-Schlüssel'),
+      h('span.pl-hero-pill', icon('check', { size: 13, stroke: 3 }), 'Nutzt deine Daten')),
     h('button.btn.btn-block.pl-hero-btn', { type: 'button', onclick: (e) => { e.stopPropagation(); go(); } },
       'Plan mit Claude erstellen', icon('chevronRight', { size: 18, stroke: 2.4 })),
   );
@@ -323,12 +323,18 @@ function renderDetail(root, ctx, id) {
         actionRow('edit', 'Plan bearbeiten', edit, '#0a84ff'),
         actionRow('copy', 'Duplizieren', doDuplicate, '#8e8e93'),
         actionRow('trash', 'Plan löschen', doDelete, 'var(--danger)', true)),
-      plan.createdAt ? h('p.caption.center.pl-detail-foot', `Erstellt ${formatRelativeDay(plan.createdAt)}${plan.updatedAt && plan.updatedAt - plan.createdAt > 60000 ? ` · geändert ${formatRelativeDay(plan.updatedAt)}` : ''}`) : null,
+      plan.createdAt ? h('p.caption.center.pl-detail-foot', `Erstellt ${dayText(plan.createdAt)}${plan.updatedAt && plan.updatedAt - plan.createdAt > 60000 ? ` · zuletzt geändert ${dayText(plan.updatedAt)}` : ''}`) : null,
     );
   };
   draw();
   const offs = [store.on('plans', draw), store.on('meta:activePlanId', draw), store.on('workouts', draw)];
   return () => offs.forEach((off) => off());
+}
+
+/** „heute“, „gestern“ bzw. „am Mo., 3. Nov.“ für Fließtext. */
+function dayText(ts) {
+  const t = formatRelativeDay(ts);
+  return ['Heute', 'Gestern', 'Morgen'].includes(t) ? t.toLowerCase() : `am ${t}`;
 }
 
 function statTile(ic, label, value, unit) {
@@ -392,6 +398,9 @@ function renderEditor(root, ctx, id) {
   let finished = false; // gespeichert oder bewusst verworfen
   const goal = store.profile().goal;
   const isDirty = () => !finished && snapshot(state) !== initial;
+  // Rückgängig-Toasts des Editors beim Verlassen schließen (sie beziehen sich nur auf den Entwurf).
+  const localToasts = [];
+  const etoast = (msg, opts) => { const dismiss = toast(msg, opts); localToasts.push(dismiss); return dismiss; };
 
   const backTarget = id ? `#/plans/${encodeURIComponent(id)}` : '#/plans';
   async function leave() {
@@ -400,7 +409,7 @@ function renderEditor(root, ctx, id) {
         title: 'Änderungen verwerfen?',
         text: 'Du hast ungespeicherte Änderungen. Wenn du jetzt zurückgehst, gehen sie verloren.',
         confirmLabel: 'Verwerfen',
-        cancelLabel: 'Weiter bearbeiten',
+        cancelLabel: 'Abbrechen',
         danger: true,
       });
       if (!ok) return;
@@ -448,6 +457,8 @@ function renderEditor(root, ctx, id) {
     oninput: (e) => { state.description = e.target.value; },
   });
   descInput.value = state.description || '';
+  const autosize = () => { descInput.style.height = 'auto'; descInput.style.height = `${Math.min(220, descInput.scrollHeight + 2)}px`; };
+  descInput.addEventListener('input', autosize);
 
   const daysWrap = h('div.pl-ed-days');
 
@@ -543,7 +554,7 @@ function renderEditor(root, ctx, id) {
       copy.exercises = copy.exercises.map((e) => ({ ...e, id: uid('pe_') }));
       state.days.splice(i + 1, 0, copy);
       renderDays();
-      toast('Tag dupliziert');
+      etoast('Tag dupliziert');
     } else if (v === 'delete') {
       if (day.exercises.length) {
         const ok = await confirmDialog({
@@ -558,7 +569,7 @@ function renderEditor(root, ctx, id) {
       state.days.splice(idx, 1);
       if (reorderDay === day.id) reorderDay = null;
       renderDays();
-      toast('Tag gelöscht', { action: { label: 'Rückgängig', onclick: () => { state.days.splice(Math.min(idx, state.days.length), 0, day); renderDays(); } } });
+      etoast('Tag gelöscht', { action: { label: 'Rückgängig', onclick: () => { state.days.splice(Math.min(idx, state.days.length), 0, day); renderDays(); } } });
     }
   }
 
@@ -653,13 +664,13 @@ function renderEditor(root, ctx, id) {
       if (action === 'up' || action === 'down') { moveItem(day.exercises, i, action === 'up' ? -1 : 1); }
       else if (action === 'remove') {
         day.exercises.splice(i, 1);
-        toast(`„${ex.name}“ entfernt`, { action: { label: 'Rückgängig', onclick: () => { day.exercises.splice(Math.min(i, day.exercises.length), 0, pe); renderDays(); } } });
+        etoast(`„${ex.name}“ entfernt`, { action: { label: 'Rückgängig', onclick: () => { day.exercises.splice(Math.min(i, day.exercises.length), 0, pe); renderDays(); } } });
       } else if (action === 'replace') {
         renderDays();
         const ids = await pickExercises({ multiple: false, title: 'Übung ersetzen' });
         if (ids && ids[0] && ids[0] !== pe.exerciseId) {
           pe.exerciseId = ids[0];
-          toast(`Ersetzt durch „${getExercise(ids[0]).name}“`);
+          etoast(`Ersetzt durch „${getExercise(ids[0]).name}“`);
         }
       }
       renderDays();
@@ -675,13 +686,15 @@ function renderEditor(root, ctx, id) {
   const saveTop = h('button.btn.btn-primary.btn-small.pl-ed-savetop', { type: 'button', onclick: save }, 'Sichern');
   mount(root,
     header({ title: id ? 'Plan bearbeiten' : 'Neuer Plan', back: leave, backLabel: id ? 'Zurück' : 'Pläne', actions: [saveTop] }),
-    restored ? h('div.info-box.pl-restored', icon('info', { size: 20 }), h('span', 'Deine ungespeicherten Änderungen sind noch da.')) : null,
+    restored ? h('div.info-box.pl-restored', icon('info', { size: 20 }),
+      h('span.pl-restored-text', 'Deine ungespeicherten Änderungen sind noch da.'),
+      h('button.btn.btn-plain.btn-small.pl-restored-btn', { type: 'button', onclick: () => { finished = true; ctx.refresh(); } }, 'Verwerfen')) : null,
     h('div.card.pl-ed-meta',
       h('label.field', h('span.field-label', 'Name'), nameInput),
       h('label.field', h('span.field-label', 'Beschreibung'), descInput)),
     !id ? h('div.list-group.mt-16',
       h('label.list-row',
-        h('span.list-row-icon', { style: '--icon-bg:var(--success)' }, icon('check', { size: 18, stroke: 2.6 })),
+        h('span.list-row-icon', { style: '--icon-bg:var(--accent)' }, icon('dumbbell', { size: 18, stroke: 2.4 })),
         h('span.list-row-main',
           h('span.list-row-title', 'Als aktiven Plan setzen'),
           h('span.list-row-subtitle', 'Erscheint dann im Training-Tab')),
@@ -694,12 +707,14 @@ function renderEditor(root, ctx, id) {
     h('button.btn.btn-primary.btn-large.btn-block.pl-ed-save', { type: 'button', onclick: save }, icon('check', { size: 20, stroke: 2.6 }), 'Plan speichern'),
   );
   renderDays();
+  requestAnimationFrame(autosize);
   if (!id && !restored) setTimeout(() => { if (root.isConnected) nameInput.focus(); }, 350);
 
   const onBeforeUnload = (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', onBeforeUnload);
   return () => {
     window.removeEventListener('beforeunload', onBeforeUnload);
+    localToasts.forEach((dismiss) => dismiss());
     if (isDirty()) editorStash = { key, state, initial };
   };
 }

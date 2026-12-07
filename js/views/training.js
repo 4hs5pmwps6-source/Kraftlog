@@ -326,6 +326,15 @@ function renderHome(root) {
     );
   }
 
+  function emptyPlanCard(plan) {
+    return h('div.card.tr-noplan',
+      h('div.tr-noplan-icon.accent', icon('list', { size: 26, stroke: 2 })),
+      h('h3.tr-noplan-title', `„${plan.name}“ hat noch keine Trainingstage`),
+      h('p.tr-noplan-text', 'Füge im Plan-Editor Tage und Übungen hinzu – dann schlage ich dir hier immer das nächste Training vor.'),
+      h('button.btn.btn-tinted.btn-block', { type: 'button', onclick: () => navigate(`#/plans/${encodeURIComponent(plan.id)}/edit`) }, icon('edit', { size: 20 }), 'Plan bearbeiten'),
+    );
+  }
+
   function noPlanCard() {
     return h('div.card.tr-noplan',
       h('div.tr-noplan-icon', icon('sparkles', { size: 26, stroke: 2 })),
@@ -382,7 +391,7 @@ function renderHome(root) {
         actions: [iconButton('timer', { label: 'Timer', onclick: () => navigate('#/training/timer') })],
       }),
       h('div.tr-home-top',
-        aw ? activeHero(aw) : plan && plan.days && plan.days.length ? planHero(plan) : noPlanCard(),
+        aw ? activeHero(aw) : plan ? ((plan.days || []).length ? planHero(plan) : emptyPlanCard(plan)) : noPlanCard(),
         aw ? null : h('button.btn.btn-secondary.btn-block.tr-free-btn', {
           type: 'button',
           onclick: () => startWorkout({ name: 'Freies Training', exercises: [] }),
@@ -585,12 +594,15 @@ function createEditor({ getW, mode, commit, onAddExercise }) {
     const row = h('div.tr-set' + (s.done ? '.done' : '') + (auto ? '.auto' : '') + typeCls + (justDone ? '.just-done' : ''), { dataset: { set: s.id } });
 
     const wire = (input, field) => {
-      input.addEventListener('focus', () => { setTimeout(() => { try { input.select(); } catch { /* egal */ } }, 0); });
+      input.addEventListener('focus', () => {
+        // iOS: Auswahl erst nach dem Fokus-Zyklus setzen
+        setTimeout(() => { try { input.setSelectionRange(0, input.value.length); } catch { try { input.select(); } catch { /* egal */ } } }, 0);
+      });
       input.addEventListener('input', () => {
         const raw = input.value.trim();
         let v = raw === '' ? null : parseNum(raw);
         if (v != null && (Number.isNaN(v) || v < 0)) return; // ungültig: nicht übernehmen
-        if (v != null && field === 'reps') v = Math.round(v);
+        if (v != null && field === 'reps') v = Math.min(Math.round(v), 999);
         if (v != null && field === 'weight') v = Math.min(v, 2000);
         s[field] = v;
         commit();
