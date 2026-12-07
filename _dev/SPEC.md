@@ -48,13 +48,18 @@ while the user types in an input; update the specific DOM nodes instead).
 ### Store (`js/store.js`)
 Synchronous reads from cache, async persistence. `store.all(col)`, `get`, `put` (returns saved obj with id),
 `putMany`, `remove`, `getMeta/setMeta`, `settings()/updateSettings()`, `profile()/updateProfile()`,
-`on(key, fn)` → unsubscribe. **Never mutate objects returned by the store; clone (`deepClone`) then `put`.**
+`on(key, fn)` → unsubscribe, `flush()` → Promise (all pending IndexedDB writes done; await before `location.reload()`),
+`exportAll()`, `importAll(data)`, `clearAll()` (both emit to every collection, `meta` and every `meta:<key>`).
+**Never mutate objects returned by the store; clone (`deepClone`) then `put`.**
 Collections: `workouts, plans, foodLog, foods, bodyweight, exercises`. Meta keys in use:
-`onboarded`, `profile`, `settings`, `activeWorkout`, `activePlanId`, `restTimer`, `nutritionTargets`, `coachChat`, `coachDraft`.
+`onboarded`, `profile`, `settings`, `activeWorkout`, `activePlanId`, `restTimer`, `nutritionTargets`, `coachChat`, `coachDraft`,
+`lastBackupAt`, `trStopwatch`.
 
 ### UI kit (`js/ui.js` + `css/base.css`)
 `h()` element builder, `icon(name)`, `header()`, `iconButton()`, `section()`, `emptyState()`, `sheet()` (bottom sheet),
-`confirmDialog()`, `actionSheet()`, `promptDialog()`, `toast()`, `stepper()`, `segmented()`, `field()`, `select()`,
+`confirmDialog()`, `actionSheet()` (option `selected: true` → check mark), `promptDialog()`,
+`toast()` (max. 2 visible; taps pass through except on the action button; toasts older than 1 s close on route change),
+`stepper()`, `segmented()`, `field()`, `select()`,
 `toggle()`, `listRow()`, `listGroup()`, `ring()`, `spinner()`, `beep()`, `unlockAudio()`.
 CSS classes: `.card`, `.hero-card(.ai)`, `.stat-tile`, `.btn(.btn-primary|.btn-secondary|.btn-tinted|.btn-ai|.btn-danger|...)`,
 `.btn-block`, `.btn-small`, `.btn-large`, `.chip(.active)`, `.badge(.accent|.success|.ai)`, `.list-group/.list-row`,
@@ -63,11 +68,11 @@ Use CSS variables only (`--accent`, `--card`, `--text-2`, `--fill`, `--success`,
 dark mode both work. Prefix your own classes with your area (`tr-`, `pl-`, `co-`, `nu-`, `st-`, `pr-`).
 
 ### Shared domain modules
-- `js/data/exercises.js`: catalogue (~90 German exercises), `MUSCLES`, `MUSCLE_COLORS`, `EQUIPMENT`, `allExercises()`,
+- `js/data/exercises.js`: catalogue (100 German exercises, incl. bodyweight variants for shoulders, hamstrings and calves), `MUSCLES`, `MUSCLE_COLORS`, `EQUIPMENT`, `allExercises()`,
   `getExercise(id)` (never throws), `searchExercises()`, `matchExerciseByName(name)`, `createCustomExercise()`.
 - `js/exercise-picker.js`: `pickExercises({ multiple, title })` → Promise<ids[]>. Use it; don't build another picker.
 - `js/history.js`: `workoutsSorted()`, `exerciseHistory(id)`, `lastPerformance(id)`, `exerciseRecords(id)`,
-  `detectRecords(workout)`, `recentExerciseIds()`.
+  `detectRecords(workout, { onlyEarlier })` (onlyEarlier: compare only with workouts started before it), `recentExerciseIds()`.
 - `js/plan-utils.js`: `getActivePlan()`, `setActivePlan(id)`, `plansSorted()`, `nextPlanDay(plan)`, `sanitizePlan()`,
   `savePlan(plan, {activate})`, `formatSetsReps(pe)`.
 - `js/util.js`: dates, number formatting, `e1rm`, `setVolume`, `workoutVolume`, `workoutSetCount`, `nutritionTargets(profile)`,
@@ -276,3 +281,7 @@ The user has **no API key**, so the **default mode works without one** via the C
 - Look at your screenshots with the Read tool and fix anything ugly, misaligned, clipped or unclear. Test light + dark,
   empty (`--fresh` then set `onboarded`) and seeded states.
 - Zero console errors. `node --check` every JS file you wrote.
+- Full end-to-end journey (empty DB → onboarding → Claude trainer A/B → workout → stats → nutrition → backup/clear/import →
+  offline plan generator, plus a sw.js ASSETS check): `node /home/user/kraftlog-dev/e2e.mjs [--dark]`
+  (exit 1 on any failed assertion, console error, failed request or missing ASSETS entry; screenshots in
+  `/tmp/claude-0/s/388964420771/scratchpad/e2e/<light|dark>/`).

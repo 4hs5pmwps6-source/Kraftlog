@@ -151,7 +151,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         const nw = reg.installing;
         nw && nw.addEventListener('statechange', () => {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            toast('Neue Version verfügbar', { action: { label: 'Neu laden', onclick: () => location.reload() } });
+            toast('Neue Version verfügbar', { global: true, action: { label: 'Neu laden', onclick: () => location.reload() } });
           }
         });
       });

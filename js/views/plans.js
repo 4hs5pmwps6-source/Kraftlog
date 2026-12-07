@@ -364,6 +364,7 @@ function actionRow(ic, label, onclick, color, danger = false) {
 let editorStash = null;
 
 const REP_PRESETS = [[3, 5], [5, 8], [6, 8], [8, 10], [8, 12], [10, 15], [12, 20]];
+const TIME_PRESETS = [[20, 30], [30, 45], [30, 60], [45, 60], [60, 90]]; // Halteübungen, Sekunden
 const REST_PRESETS = [60, 90, 120, 150, 180];
 
 function snapshot(state) {
@@ -591,19 +592,25 @@ function renderEditor(root, ctx, id) {
     const before = JSON.stringify(pe);
     let action = null;
 
+    // Halteübungen (Plank …): repsMin/repsMax sind Sekunden.
+    const timed = !!ex.timed;
+    const repWord = timed ? 'Sekunden' : 'Wiederholungen';
+    const repMax = timed ? 600 : 100;
+    const repStep = timed ? 5 : 1;
+    const presets = timed ? TIME_PRESETS : REP_PRESETS;
     const setsSt = stepper({ value: pe.sets, step: 1, min: 1, max: 12, digits: 0, label: 'Sätze', onchange: (v) => { if (v != null) pe.sets = v; } });
-    const minSt = stepper({ value: pe.repsMin, step: 1, min: 1, max: 100, digits: 0, compact: true, label: 'Wiederholungen von',
+    const minSt = stepper({ value: pe.repsMin, step: repStep, min: 1, max: repMax, digits: 0, compact: true, label: `${repWord} von`,
       onchange: (v) => { if (v == null) return; pe.repsMin = v; if (pe.repsMax < v) { pe.repsMax = v; maxSt.setValue(v); } syncRepChips(); } });
-    const maxSt = stepper({ value: pe.repsMax, step: 1, min: 1, max: 100, digits: 0, compact: true, label: 'Wiederholungen bis',
+    const maxSt = stepper({ value: pe.repsMax, step: repStep, min: 1, max: repMax, digits: 0, compact: true, label: `${repWord} bis`,
       onchange: (v) => { if (v == null) return; pe.repsMax = v; if (pe.repsMin > v) { pe.repsMin = v; minSt.setValue(v); } syncRepChips(); } });
     const restHint = h('span.pl-sheet-hint');
     const restSt = stepper({ value: pe.restSec, step: 15, min: 15, max: 600, digits: 0, unit: 'Sek.', label: 'Pause in Sekunden',
       onchange: (v) => { if (v == null) return; pe.restSec = v; syncRest(); } });
 
     const repChips = h('div.chips.pl-sheet-chips');
-    const syncRepChips = () => mount(repChips, REP_PRESETS.map(([a, b]) => h('button.chip' + (pe.repsMin === a && pe.repsMax === b ? '.active' : ''), {
+    const syncRepChips = () => mount(repChips, presets.map(([a, b]) => h('button.chip' + (pe.repsMin === a && pe.repsMax === b ? '.active' : ''), {
       type: 'button', onclick: () => { pe.repsMin = a; pe.repsMax = b; minSt.setValue(a); maxSt.setValue(b); syncRepChips(); },
-    }, `${a}–${b}`)));
+    }, timed ? `${a}–${b} s` : `${a}–${b}`)));
     const restChips = h('div.chips.pl-sheet-chips');
     const syncRest = () => {
       restHint.textContent = `= ${formatDuration(pe.restSec)} Min.`;
@@ -632,7 +639,7 @@ function renderEditor(root, ctx, id) {
           `${MUSCLES[ex.muscle] || ''} · ${EQUIPMENT[ex.equipment] || ''}`),
         h('div.pl-sheet-field', h('span.field-label', 'Sätze'), setsSt),
         h('div.pl-sheet-field',
-          h('span.field-label', 'Wiederholungen'),
+          h('span.field-label', repWord),
           h('div.pl-reps',
             h('div.pl-reps-col', h('span.pl-reps-lab', 'von'), minSt),
             h('span.pl-reps-dash', '–'),

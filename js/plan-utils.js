@@ -9,6 +9,7 @@
 import { store } from './store.js';
 import { uid, clamp } from './util.js';
 import { workoutsSorted } from './history.js';
+import { getExercise } from './data/exercises.js';
 
 export function getActivePlan() {
   const id = store.getMeta('activePlanId');
@@ -70,8 +71,9 @@ export function savePlan(plan, { activate = false } = {}) {
   return saved;
 }
 
-/** "3 × 8–12" */
+/** "3 × 8–12" – bei Halteübungen (Plank …) sind es Sekunden: "3 × 30–60 s" */
 export function formatSetsReps(pe) {
   const reps = pe.repsMin === pe.repsMax ? `${pe.repsMin}` : `${pe.repsMin}–${pe.repsMax}`;
-  return `${pe.sets} × ${reps}`;
+  const timed = pe.exerciseId && getExercise(pe.exerciseId).timed;
+  return `${pe.sets} × ${reps}${timed ? ' s' : ''}`;
 }

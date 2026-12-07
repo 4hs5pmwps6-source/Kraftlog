@@ -884,6 +884,7 @@ await step('Claude-Trainer Modus B: Chat mit Rückfrage', async () => {
 });
 
 let planBId;
+let genPlanId;
 await step('Claude-Trainer Modus B: Planvorschlag → übernehmen', async () => {
   await page.locator('.co-chat-input').fill('Nein, keine Beschwerden. Kabelzug ist da.');
   await page.locator('.co-send').click();
@@ -930,8 +931,12 @@ await step('Claude-Trainer Modus B: Folgeanfrage beginnt mit tool_result', async
 // 8. Plan-Assistent offline
 // ---------------------------------------------------------------------------------------------------------------
 await step('Plan-Assistent erstellt offline einen Plan', async () => {
-  await tab('plans').click();
+  // Chat (ohne Tab-Leiste) → Zurück zum Fragebogen → Zurück zu den Plänen
+  await page.locator('.co-chat-head .nav-back').click();
+  await expectHash(/^#\/plans\/coach$/);
+  await page.locator('.page-header .nav-back', { hasText: 'Pläne' }).click();
   await expectHash(/^#\/plans$/);
+  await page.locator('.pl-active', { hasText: PLAN_B.name }).waitFor();
   await context.setOffline(true);
   await page.locator('.pl-create-tile', { hasText: 'Plan-Assistent' }).click();
   await expectHash(/^#\/plans\/generator$/);
@@ -971,8 +976,30 @@ await step('Plan-Assistent erstellt offline einen Plan', async () => {
   assert.equal(st.plans, 3);
   assert.notEqual(id, planBId);
   await page.locator('.pl-badge-live', { hasText: 'Aktiver Plan' }).waitFor();
+  genPlanId = id;
   await shot('generator-plan');
   await context.setOffline(false);
+});
+
+await step('Plan-Detail: Tag starten → Training, leeres Training verwerfen', async () => {
+  await page.locator('.btn', { hasText: 'Starten' }).first().click();
+  await expectHash(/^#\/training\/workout$/);
+  await card(0).waitFor();
+  const aw = await db((store) => store.getMeta('activeWorkout'));
+  assert.equal(aw.planId, genPlanId, 'Training gehört nicht zum gestarteten Plan');
+  const plan = await db((store, id) => store.get('plans', id), genPlanId);
+  assert.equal(aw.planDayId, plan.days[0].id);
+  assert.deepEqual(aw.exercises.map((e) => e.exerciseId), plan.days[0].exercises.map((e) => e.exerciseId));
+  await page.locator('.tr-bar-finish').click();
+  const dlg = dialog('Noch kein Satz abgehakt');
+  await dlg.waitFor();
+  await dlg.getByRole('button', { name: 'Verwerfen' }).click();
+  await expectHash(/^#\/training$/);
+  await toastWith('Training verworfen').waitFor();
+  const st = await db((store) => ({ aw: store.getMeta('activeWorkout'), n: store.all('workouts').length }));
+  assert.deepEqual(st, { aw: null, n: 1 });
+  await page.locator('.tr-hero .tr-kicker-text', { hasText: 'Nächstes Training' }).waitFor();
+  await shot('training-home-generator-plan');
 });
 
 // ---------------------------------------------------------------------------------------------------------------

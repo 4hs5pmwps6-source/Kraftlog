@@ -299,19 +299,45 @@ export function promptDialog({ title, label, value = '', placeholder = '', confi
 // Toast
 // ---------------------------------------------------------------------------
 
-/** Kurzmeldung. type: 'info' | 'success' | 'error'. action: { label, onclick }. */
-export function toast(message, { type = 'info', duration = 2600, action } = {}) {
+/** Kurzmeldung. type: 'info' | 'success' | 'error'. action: { label, onclick }. global: bleibt bei Seitenwechsel stehen. */
+export function toast(message, { type = 'info', duration = 2600, action, global = false } = {}) {
   const root = document.getElementById('toast-root');
   const el = h('div.toast.toast-' + type, { role: 'status' },
     h('span', message),
     action ? h('button.toast-action', { type: 'button', onclick: () => { action.onclick(); dismiss(); } }, action.label) : null,
   );
+  // Höchstens zwei Hinweise gleichzeitig – sonst stapeln sie sich bei schnellen Aktionen über die ganze Kopfzeile.
+  const live = [...root.children].filter((c) => c._dismiss && !c.classList.contains('leaving'));
+  while (live.length >= TOAST_MAX) live.shift()._dismiss();
   root.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('show'));
+  requestAnimationFrame(() => { if (!el.classList.contains('leaving')) el.classList.add('show'); });
   const t = setTimeout(dismiss, action ? Math.max(duration, 5000) : duration);
-  function dismiss() { clearTimeout(t); el.classList.remove('show'); setTimeout(() => el.remove(), 300); }
+  function dismiss() {
+    if (el.classList.contains('leaving')) return;
+    clearTimeout(t);
+    el.classList.add('leaving');
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 300);
+  }
+  el._dismiss = dismiss;
+  el._born = Date.now();
+  el._sticky = global;
+  el._action = !!action;
   return dismiss;
 }
+const TOAST_MAX = 2;
+
+// Seitenwechsel: Hinweise gehören zur vorherigen Seite – schließen, sonst liegen sie über der Kopfzeile der neuen
+// Seite (ein Aktionsknopf wie „Rückgängig“/„Ansehen“ läge sogar tippbar über deren Knöpfen). Frische Hinweise ohne
+// Aktion (toast() direkt vor navigate()) bleiben stehen, ebenso toast(…, { global: true }).
+window.addEventListener('hashchange', () => {
+  const root = document.getElementById('toast-root');
+  if (!root) return;
+  const now = Date.now();
+  for (const el of [...root.children]) {
+    if (el._dismiss && !el._sticky && (el._action || now - el._born > 1000)) el._dismiss();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Eingabe-Bausteine

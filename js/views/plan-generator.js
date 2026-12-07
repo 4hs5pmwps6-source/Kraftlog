@@ -309,8 +309,9 @@ function pool(p, c) {
       case 'rear_delt': return ['reverse_flys'];
       case 'biceps': return ['curls_kh', 'hammercurls', 'konzentrationscurls', 'schraegbankcurls'];
       case 'triceps': return ['trizeps_kh_ueberkopf', 'kickbacks', 'bankdips'];
-      case 'glute': return ['glute_bridge'];
-      case 'calves': return ['wadenheben_stehend'];
+      case 'glute': return ['glute_bridge', 'glute_bridge_einbeinig'];
+      case 'ham_iso': return ['nordic_curls'];
+      case 'calves': return ['wadenheben_kh', 'wadenheben_einbeinig'];
       case 'core': return c.bar ? ['beinheben_haengend', 'plank', 'crunches'] : ['plank', 'crunches', 'russian_twist'];
       default: return [];
     }
@@ -318,19 +319,22 @@ function pool(p, c) {
   // Nur Körpergewicht
   switch (p) {
     case 'squat': return ['kniebeuge_kg'];
-    case 'squat2': case 'legpress': case 'lunge': return ['bulgarian_split'];
-    case 'deadlift': return ['rueckenstrecker', 'glute_bridge'];
-    case 'rdl': case 'glute': return ['glute_bridge'];
+    case 'squat2': case 'legpress': case 'lunge': return ['bulgarian_split_kg'];
+    case 'deadlift': return ['rumaenisches_einbeinig', 'rueckenstrecker'];
+    case 'rdl': return ['rumaenisches_einbeinig', 'glute_bridge'];
+    case 'glute': return ['glute_bridge', 'glute_bridge_einbeinig'];
+    case 'ham_iso': return ['nordic_curls'];
     case 'hpush': return ['liegestuetze'];
     case 'hpush2': return ['dips', 'liegestuetze'];
+    case 'vpush': return ['pike_liegestuetze'];
     case 'hpull': return ['inverted_row'];
     case 'vpull': return c.bar ? ['klimmzuege', 'chinups'] : [];
     case 'vpull2': return c.bar ? ['chinups', 'klimmzuege'] : [];
     case 'biceps': return c.bar ? ['chinups'] : [];
     case 'triceps': return ['bankdips'];
     case 'chest_iso': return ['liegestuetze'];
-    case 'rear_delt': return ['rueckenstrecker'];
-    case 'calves': return ['wadenheben_stehend'];
+    case 'rear_delt': return ['ytw_heben'];
+    case 'calves': return ['wadenheben_einbeinig'];
     case 'core': return c.bar ? ['beinheben_haengend', 'plank', 'crunches', 'seitstuetz'] : ['plank', 'crunches', 'seitstuetz', 'russian_twist'];
     default: return [];
   }
@@ -373,8 +377,12 @@ const MAX_EX = { 30: 4, 45: 5, 60: 6, 75: 7, 90: 8 };
 const TIMED = new Set(['plank', 'seitstuetz']);
 const BIG_LIFTS = new Set(['kniebeuge', 'frontkniebeuge', 'bankdruecken', 'schraegbank_lh', 'kreuzheben', 'schulterdruecken_lh']);
 const HARD_BW = new Set(['klimmzuege', 'chinups', 'dips']);
-const EASY_BW = new Set(['liegestuetze', 'inverted_row', 'bankdips', 'glute_bridge', 'rueckenstrecker', 'crunches', 'russian_twist', 'kniebeuge_kg']);
-const PER_SIDE = { bulgarian_split: 'pro Bein', ausfallschritte: 'pro Bein', step_ups: 'pro Bein', rudern_kh: 'pro Arm', konzentrationscurls: 'pro Arm', seitstuetz: 'pro Seite' };
+const EASY_BW = new Set(['liegestuetze', 'inverted_row', 'bankdips', 'glute_bridge', 'glute_bridge_einbeinig', 'rueckenstrecker', 'crunches', 'russian_twist', 'kniebeuge_kg', 'bulgarian_split_kg', 'rumaenisches_einbeinig', 'ytw_heben']);
+const CALVES_HOME = new Set(['wadenheben_stehend', 'wadenheben_kh', 'wadenheben_einbeinig']);
+const PER_SIDE = {
+  bulgarian_split: 'pro Bein', bulgarian_split_kg: 'pro Bein', ausfallschritte: 'pro Bein', step_ups: 'pro Bein', rumaenisches_einbeinig: 'pro Bein',
+  glute_bridge_einbeinig: 'pro Bein', wadenheben_einbeinig: 'pro Bein', rudern_kh: 'pro Arm', konzentrationscurls: 'pro Arm', seitstuetz: 'pro Seite',
+};
 
 function exerciseParams(id, role, c) {
   const home = c.equipment !== 'studio';
@@ -388,6 +396,14 @@ function exerciseParams(id, role, c) {
     lo = 30; hi = 60; rest = 60; notes.push('Sekunden halten');
   } else if (id === 'beinheben_haengend') {
     lo = 8; hi = 15; rest = 60;
+  } else if (id === 'nordic_curls') {
+    // sehr schwer: wenige, langsame Wiederholungen
+    if (c.experience === 'anfaenger') { lo = 3; hi = 5; } else { lo = 4; hi = 8; }
+    rest = 120;
+    notes.push('Füße fixieren (z. B. unter dem Sofa), so langsam wie möglich ablassen');
+  } else if (id === 'pike_liegestuetze') {
+    [lo, hi, rest] = { kraft: [5, 8, 120], aufbau: [6, 12, 90], definition: [8, 15, 60], erhalt: [8, 12, 60] }[c.goal] || [6, 12, 90];
+    notes.push(c.experience === 'profi' ? 'Füße erhöht auf einem Stuhl' : 'Hüfte hoch, Kopf Richtung Boden');
   } else if (HARD_BW.has(id)) {
     const t = { kraft: [4, 6, 180], aufbau: [6, 10, 120], definition: [8, 12, 90], erhalt: [6, 12, 90] }[c.goal] || [6, 10, 120];
     if (c.experience === 'anfaenger') { lo = 3; hi = 8; rest = 120; } else { [lo, hi, rest] = t; }
@@ -398,18 +414,21 @@ function exerciseParams(id, role, c) {
     const t = { kraft: [6, 12, 90], aufbau: [8, 15, 75], definition: [12, 20, 60], erhalt: [10, 15, 60] }[c.goal] || [8, 15, 75];
     [lo, hi, rest] = t;
     if (id === 'kniebeuge_kg' || id === 'crunches' || id === 'russian_twist') { lo = Math.max(lo, 15); hi = Math.max(hi, 25); }
-    if (id === 'bulgarian_split') { lo = 10; hi = 15; }
+    if (id === 'bulgarian_split' || id === 'bulgarian_split_kg') { lo = 10; hi = 15; }
+    if (id === 'rumaenisches_einbeinig' || id === 'glute_bridge_einbeinig') { lo = Math.max(lo, 10); hi = Math.max(hi, 15); }
+    if (id === 'ytw_heben') { lo = 8; hi = 12; rest = 60; notes.push('je Buchstabe 1 Wdh. – langsam, oben kurz halten'); }
+    if (id === 'rumaenisches_einbeinig') notes.push('langsam, Hüfte bleibt gerade');
     if (id === 'liegestuetze' && c.equipment === 'koerpergewicht') notes.push('zu leicht? Füße erhöht ablegen');
     if (id === 'glute_bridge') notes.push(c.equipment === 'zuhause' ? 'Kurzhantel auf die Hüfte legen' : 'einbeinig, wenn zu leicht');
     if (id === 'inverted_row') notes.push('z. B. unter einem stabilen Tisch');
     if (id === 'bankdips') notes.push('an Stuhl oder Bank');
     if (id === 'rueckenstrecker' && home) notes.push('am Boden als „Superman“');
     if (id === 'kniebeuge_kg' && c.goal === 'kraft') notes.push('langsam ablassen, unten 1 Sek. halten');
-    if (id === 'bulgarian_split' && c.equipment === 'koerpergewicht') notes.push('hinterer Fuß auf einem Stuhl');
+    if (id === 'bulgarian_split_kg' || (id === 'bulgarian_split' && c.equipment === 'koerpergewicht')) notes.push('hinterer Fuß auf einem Stuhl');
   }
-  if (id === 'wadenheben_stehend' && home) {
+  if (CALVES_HOME.has(id) && home) {
     lo = 15; hi = 20; rest = 60;
-    notes.push(c.equipment === 'zuhause' ? 'mit Kurzhantel, Fußballen auf einer Stufe' : 'einbeinig auf einer Stufe');
+    notes.push(id === 'wadenheben_einbeinig' ? 'auf einer Stufe, an der Wand festhalten' : 'Fußballen auf einer Stufe');
   }
   if (PER_SIDE[id]) notes.unshift(PER_SIDE[id]);
   // Kurze Einheiten: etwas kürzere Pausen, damit genug Übungen hineinpassen.

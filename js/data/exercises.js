@@ -83,6 +83,8 @@ export const EXERCISES = [
   E('seitheben_kabel', 'Seitheben am Kabel', 'schultern', [], 'kabel', 'isolation'),
   E('frontheben', 'Frontheben', 'schultern', [], 'kurzhantel', 'isolation'),
   E('reverse_flys', 'Reverse Flys (Kurzhantel)', 'schultern', ['ruecken'], 'kurzhantel', 'isolation', { aliases: ['hintere schulter'] }),
+  E('pike_liegestuetze', 'Pike-Liegestütze', 'schultern', ['trizeps'], 'koerpergewicht', 'compound', { bw: true, aliases: ['pike push ups', 'pike push-ups', 'pike pushups'] }),
+  E('ytw_heben', 'Y-T-W-Heben (Bauchlage)', 'schultern', ['ruecken', 'nacken'], 'koerpergewicht', 'isolation', { bw: true, aliases: ['ytw', 'prone ytw', 'hintere schulter ohne geräte'] }),
   E('reverse_butterfly', 'Reverse Butterfly (Maschine)', 'schultern', ['ruecken'], 'maschine', 'isolation'),
   E('face_pulls', 'Face Pulls', 'schultern', ['ruecken'], 'kabel', 'isolation'),
   E('aufrechtes_rudern', 'Aufrechtes Rudern', 'schultern', ['nacken'], 'sz', 'compound', { aliases: ['upright row'] }),
@@ -121,15 +123,19 @@ export const EXERCISES = [
   E('bulgarian_split', 'Bulgarische Kniebeuge', 'quadrizeps', ['gesaess'], 'kurzhantel', 'compound', { aliases: ['bulgarian split squat'] }),
   E('step_ups', 'Step-ups (Kurzhantel)', 'quadrizeps', ['gesaess'], 'kurzhantel', 'compound'),
   E('kniebeuge_kg', 'Kniebeuge (Körpergewicht)', 'quadrizeps', ['gesaess'], 'koerpergewicht', 'compound', { bw: true, aliases: ['air squat'] }),
+  E('bulgarian_split_kg', 'Bulgarische Kniebeuge (Körpergewicht)', 'quadrizeps', ['gesaess'], 'koerpergewicht', 'compound', { bw: true, aliases: ['bulgarian split squat ohne gewicht'] }),
   E('kniebeuge_mp', 'Kniebeuge (Multipresse)', 'quadrizeps', ['gesaess'], 'multipresse', 'compound'),
 
   // ---------------- Beinbeuger & Gesäß
   E('rumaenisches_kh', 'Rumänisches Kreuzheben', 'beinbeuger', ['gesaess', 'ruecken'], 'langhantel', 'compound', { aliases: ['rdl', 'romanian deadlift'] }),
   E('rumaenisches_kh_kurz', 'Rumänisches Kreuzheben (Kurzhantel)', 'beinbeuger', ['gesaess', 'ruecken'], 'kurzhantel', 'compound'),
+  E('rumaenisches_einbeinig', 'Einbeiniges Kreuzheben (Körpergewicht)', 'beinbeuger', ['gesaess', 'ruecken'], 'koerpergewicht', 'compound', { bw: true, aliases: ['single leg rdl', 'einbeiniges rumänisches kreuzheben'] }),
   E('beinbeuger_liegend', 'Beinbeuger liegend', 'beinbeuger', [], 'maschine', 'isolation', { aliases: ['leg curl'] }),
   E('beinbeuger_sitzend', 'Beinbeuger sitzend', 'beinbeuger', [], 'maschine', 'isolation'),
+  E('nordic_curls', 'Nordic Curls', 'beinbeuger', ['gesaess'], 'koerpergewicht', 'isolation', { bw: true, aliases: ['nordic ham curls', 'nordic hamstring curls'] }),
   E('hip_thrust', 'Hip Thrust (Langhantel)', 'gesaess', ['beinbeuger'], 'langhantel', 'compound'),
   E('glute_bridge', 'Glute Bridge', 'gesaess', ['beinbeuger'], 'koerpergewicht', 'compound', { bw: true }),
+  E('glute_bridge_einbeinig', 'Glute Bridge (einbeinig)', 'gesaess', ['beinbeuger'], 'koerpergewicht', 'compound', { bw: true, aliases: ['single leg glute bridge'] }),
   E('abduktoren', 'Abduktorenmaschine', 'gesaess', [], 'maschine', 'isolation'),
   E('adduktoren', 'Adduktorenmaschine', 'quadrizeps', [], 'maschine', 'isolation'),
   E('kettlebell_swing', 'Kettlebell Swing', 'gesaess', ['beinbeuger', 'ruecken'], 'kettlebell', 'compound'),
@@ -139,6 +145,8 @@ export const EXERCISES = [
   E('wadenheben_stehend', 'Wadenheben stehend', 'waden', [], 'maschine', 'isolation', { aliases: ['calf raise'] }),
   E('wadenheben_sitzend', 'Wadenheben sitzend', 'waden', [], 'maschine', 'isolation'),
   E('wadenheben_bp', 'Wadenheben an der Beinpresse', 'waden', [], 'maschine', 'isolation'),
+  E('wadenheben_kh', 'Wadenheben mit Kurzhantel', 'waden', [], 'kurzhantel', 'isolation', { aliases: ['calf raise kurzhantel'] }),
+  E('wadenheben_einbeinig', 'Wadenheben einbeinig (Körpergewicht)', 'waden', [], 'koerpergewicht', 'isolation', { bw: true, aliases: ['single leg calf raise'] }),
 
   // ---------------- Bauch & Core
   E('plank', 'Unterarmstütz (Plank)', 'bauch', [], 'koerpergewicht', 'isolation', { bw: true, timed: true }),
