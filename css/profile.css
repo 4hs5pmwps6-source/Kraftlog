@@ -352,7 +352,7 @@ body.has-banner .pr-ob-bar { padding-bottom: calc(76px + var(--safe-bottom)); }
   width: 24px; height: 24px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
   background: var(--fill-strong); color: var(--text-2); font-size: 13px; font-weight: 800; font-family: var(--font-rounded);
 }
-.pr-mode.active .pr-mode-num { background: var(--ai); color: #fff; }
+.pr-mode.active .pr-mode-num { background: var(--ai-solid); color: #fff; }
 .pr-mode-main { flex: 1; min-width: 0; }
 .pr-mode-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pr-mode-title strong { font-size: 15.5px; letter-spacing: -0.01em; }

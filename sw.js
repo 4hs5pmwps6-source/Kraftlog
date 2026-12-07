@@ -1,6 +1,6 @@
 // Service Worker: macht KraftLog offline-fähig.
 // Bei jeder Änderung an App-Dateien VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'kraftlog-v4';
+const VERSION = 'kraftlog-v1.0.0';
 
 const ASSETS = [
   './',

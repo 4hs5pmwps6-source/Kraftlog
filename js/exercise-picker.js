@@ -46,7 +46,7 @@ export function pickExercises({ multiple = true, title = 'Übung hinzufügen', c
           renderList(); updateConfirm();
         },
       },
-        h('span.picker-dot', { style: `background:${MUSCLE_COLORS[ex.muscle] || 'var(--accent)'}` }, ex.name.slice(0, 1)),
+        h('span.picker-dot', { style: `--dot:${MUSCLE_COLORS[ex.muscle] || 'var(--accent)'}` }, ex.name.slice(0, 1)),
         h('span.picker-main',
           h('span.picker-name', ex.name),
           h('span.picker-meta', `${MUSCLES[ex.muscle] || ''} · ${EQUIPMENT[ex.equipment] || ''}${ex.custom ? ' · Eigene' : ''}`)),
@@ -127,7 +127,8 @@ style.textContent = `
 .picker-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 4px; border: 0; background: none; text-align: left; color: var(--text); border-bottom: .5px solid var(--separator); }
 .picker-row:active { background: var(--fill); }
 .picker-row.selected .picker-name { color: var(--accent); font-weight: 600; }
-.picker-dot { width: 38px; height: 38px; border-radius: 12px; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; font-size: 16px; }
+.picker-dot { width: 36px; height: 36px; border-radius: 11px; background: var(--dot); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; font-size: 16px; }
+@supports (background: color-mix(in srgb, red 10%, transparent)) { .picker-dot { background: color-mix(in srgb, var(--dot) 17%, transparent); color: var(--dot); } }
 .picker-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .picker-name { font-size: 16px; }
 .picker-meta { font-size: 13px; color: var(--text-2); }

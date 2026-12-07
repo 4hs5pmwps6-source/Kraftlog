@@ -61,7 +61,7 @@
   transition: background .2s, box-shadow .2s, color .2s;
 }
 .co-goal.selected { background: linear-gradient(var(--ai-tint), var(--ai-tint)), var(--card); box-shadow: var(--shadow-1), inset 0 0 0 2px var(--ai); }
-.co-goal.selected .co-goal-check { background: var(--ai); box-shadow: none; color: #fff; }
+.co-goal.selected .co-goal-check { background: var(--ai-solid); box-shadow: none; color: #fff; }
 
 .co-fields { padding: 14px 14px 14px; }
 .co-field + .co-field { margin-top: 16px; padding-top: 14px; border-top: .5px solid var(--separator); }
@@ -78,7 +78,7 @@
   flex: none; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--fill-strong);
   display: flex; align-items: center; justify-content: center; color: transparent; transition: background .2s, box-shadow .2s, color .2s;
 }
-.co-equip-row.selected .co-radio { background: var(--ai); box-shadow: none; color: #fff; }
+.co-equip-row.selected .co-radio { background: var(--ai-solid); box-shadow: none; color: #fff; }
 .co-equip-row.selected .list-row-title { font-weight: 650; }
 
 .co-textarea { min-height: 76px !important; resize: none !important; overflow: hidden; line-height: 1.4; font-size: 17px; }
@@ -184,7 +184,7 @@
   background: var(--ai-tint); color: var(--text); font-size: 14.5px; line-height: 1.42;
 }
 .co-unknown-icon {
-  flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ai); color: #fff;
+  flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ai-solid); color: #fff;
   display: flex; align-items: center; justify-content: center; margin-top: 0;
 }
 .co-prev-hint { display: flex; align-items: center; gap: 6px; margin: 14px 4px 0; }
@@ -220,7 +220,7 @@ button.co-ex:active { background: var(--fill); }
 .co-ex-src { font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-ex-flag { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12.5px; font-weight: 500; color: var(--ai); }
 .co-ex-flag-badge {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; background: var(--ai); color: #fff;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; background: var(--ai-solid); color: #fff;
   font-size: 11px; font-weight: 700; letter-spacing: .02em;
 }
 .co-ex.unknown .co-ex-name { color: var(--ai); font-weight: 600; }
@@ -311,16 +311,16 @@ body.has-banner .co-bar-spacer { height: 156px; }
 .co-msg.assistant.grouped + .co-msg.assistant .co-bubble, .co-msg.assistant.grouped + .co-msg.assistant .co-plancard { border-top-left-radius: 8px; }
 
 /* Kopf über dem Verlauf */
-.co-intro { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 10px 12px 12px; }
+.co-intro { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 10px 0 12px; }
 .co-intro-avatar {
   width: 54px; height: 54px; border-radius: 50%; background: var(--ai-gradient); color: #fff;
   display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(123, 97, 255, .32);
 }
 .co-intro-title { margin: 10px 0 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .co-intro-text { margin: 2px 0 0; max-width: 300px; font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
-.co-intro-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
+.co-intro-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 10px; }
 .co-intro-tags span {
-  height: 26px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center;
+  height: 26px; padding: 0 9px; border-radius: 999px; display: inline-flex; align-items: center;
   background: var(--ai-tint); color: var(--ai); font-size: 12.5px; font-weight: 600; white-space: nowrap;
 }
 
@@ -379,7 +379,7 @@ body.has-banner .co-bar-spacer { height: 156px; }
 /* Begrüßung */
 .co-welcome { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 8px 8px; }
 .co-welcome-avatar {
-  width: 68px; height: 68px; border-radius: 22px; background: var(--ai-gradient); color: #fff;
+  width: 68px; height: 68px; border-radius: 50%; background: var(--ai-gradient); color: #fff;
   display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 28px rgba(123, 97, 255, .35);
 }
 .co-welcome h2 { margin: 16px 0 0; font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }

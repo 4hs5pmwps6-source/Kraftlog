@@ -10,8 +10,8 @@
   "7": "done",
   "8": "done",
   "9": "done",
-  "10": "active",
-  "11": "todo",
+  "10": "done",
+  "11": "active",
   "12": "todo"
  },
  "log": [
@@ -118,10 +118,20 @@
   {
    "t": "2026-12-07T14:38:09Z",
    "text": "Sicherheit: Schutzregeln (CSP), geprüfter Import, sichere Links eingebaut – alle Tests grün"
+  },
+  {
+   "t": "2026-12-07T15:11:10Z",
+   "text": "Design-Feinschliff (hell & dunkel): fertig"
+  },
+  {
+   "t": "2026-12-07T15:11:10Z",
+   "text": "Schlussprüfung inkl. Offline-Betrieb: gestartet"
   }
  ],
  "force": {},
- "notes": {},
+ "notes": {
+  "9": "Schutzregeln (CSP), geprüfter Import, sichere Links – Tests grün"
+ },
  "parallel": 1,
  "dead": [
   "a76a29d54a13903df",
@@ -135,6 +145,7 @@
   "7": 1796648242.1847024,
   "8": 1796651293.0263114,
   "9": 1796652295.883307,
-  "10": 1796654278.8759377
+  "10": 1796654278.8759377,
+  "11": 1796656270.4247766
  }
 }

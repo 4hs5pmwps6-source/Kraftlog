@@ -567,7 +567,7 @@ function createEditor({ getW, mode, commit, onAddExercise }) {
         h('span.tr-set-head-check', icon('check', { size: 14, stroke: 3 }))),
       rows) : h('p.tr-ex-nosets', 'Noch keine Sätze.');
 
-    return h('div.card.tr-ex' + (allDone ? '.all-done' : '') + (allDone && justDone ? '.just-completed' : ''), { dataset: { ex: ex.id } },
+    return h('div.card.tr-ex' + (live && allDone ? '.all-done' : '') + (live && allDone && justDone ? '.just-completed' : ''), { dataset: { ex: ex.id } },
       head,
       infoLines.length ? h('div.tr-ex-info', infoLines) : null,
       table,
@@ -1508,7 +1508,7 @@ function renderHistoryEdit(root, ctx, id) {
   mount(root,
     header({
       title: 'Bearbeiten', back: leave, backLabel: 'Abbrechen', large: false,
-      actions: [h('button.btn.btn-primary.btn-small', { type: 'button', onclick: save }, 'Sichern')],
+      actions: [h('button.btn.btn-primary.btn-small', { type: 'button', onclick: save }, 'Speichern')],
     }),
     h('div.card.tr-edit-meta',
       h('label.field', h('span.field-label', 'Name'), nameInput),
@@ -1518,7 +1518,7 @@ function renderHistoryEdit(root, ctx, id) {
       h('div.field', h('span.field-label', 'Dauer'), durStepper),
       h('label.field', h('span.field-label', 'Notiz'), notesInput),
     ),
-    h('div.info-box', icon('info', { size: 18 }), h('span', 'Tippe auf die Satznummer, um die Satzart zu ändern oder einen Satz zu löschen. Nicht abgehakte Sätze werden beim Sichern entfernt.')),
+    h('div.info-box', icon('info', { size: 18 }), h('span', 'Tippe auf die Satznummer, um die Satzart zu ändern oder einen Satz zu löschen. Nicht abgehakte Sätze werden beim Speichern entfernt.')),
     editor.el,
     h('button.btn.btn-tinted.btn-block.tr-add-ex', { type: 'button', onclick: () => editor.addExercises() }, icon('plus', { size: 20, stroke: 2.6 }), 'Übung hinzufügen'),
     h('button.btn.btn-primary.btn-block.btn-large.mt-16', { type: 'button', onclick: save }, 'Änderungen sichern'),

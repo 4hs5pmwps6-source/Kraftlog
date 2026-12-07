@@ -18,6 +18,7 @@
   --warning: #ff9f0a;
   --info: #0a84ff;
   --ai: #7b61ff;
+  --ai-solid: #7b61ff; /* Flächen mit weißer Schrift – auch im Dunkelmodus kräftig */
   --ai-tint: rgba(123, 97, 255, 0.13);
   --ai-gradient: linear-gradient(135deg, #7b61ff 0%, #c86bff 55%, #ff7a59 100%);
   --accent-gradient: linear-gradient(135deg, #ff7a2f 0%, #ff4d1f 100%);
@@ -82,6 +83,7 @@
     --success-tint: rgba(48, 209, 88, 0.18);
     --danger: #ff453a;
     --danger-tint: rgba(255, 69, 58, 0.18);
+    --ai: #9d8aff; /* auf Schwarz besser lesbar */
     --ai-tint: rgba(123, 97, 255, 0.22);
   }
 }
@@ -105,10 +107,14 @@
   --success-tint: rgba(48, 209, 88, 0.18);
   --danger: #ff453a;
   --danger-tint: rgba(255, 69, 58, 0.18);
+  --ai: #9d8aff;
   --ai-tint: rgba(123, 97, 255, 0.22);
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }
+/* Dunkel: Sheets sind selbst --bg-elevated (= --card) → Karten darin eine Stufe heller, sonst verschwinden ihre Kanten */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet { --card: var(--card-2); } }
+:root[data-theme="dark"] .sheet { --card: var(--card-2); }
 
 /* ------------------------------------------------------------------ Basis */
 
@@ -166,6 +172,10 @@ body.has-banner .view { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom
   background: var(--fill); color: var(--accent); transition: transform .12s ease, background .15s;
 }
 .icon-btn:active { transform: scale(.92); background: var(--fill-strong); }
+/* Sichtbar 36 px, tippbar 44 px (iOS-Mindestgröße) */
+.icon-btn, .sheet-close { position: relative; }
+.icon-btn::after, .sheet-close::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+.sheet-close::after { inset: -7px; }
 .icon-btn.plain { background: none; }
 .icon-btn.accent { background: var(--accent); color: var(--on-accent); }
 
@@ -262,14 +272,14 @@ body.has-banner .view { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom
 /* ----------------------------------------------------------------- Chips */
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: calc(-1 * var(--pad)); margin-right: calc(-1 * var(--pad)); padding: 0 var(--pad); }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chip {
   flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 0;
   background: var(--fill); color: var(--text); font-size: 15px; font-weight: 500; white-space: nowrap;
 }
 /* Auswahl überall in der Akzentfarbe (Filter, Voreinstellungen, Portionen) */
-.chip.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.chip.active { background: var(--accent); color: var(--on-accent); }
 .chip.accent { background: var(--accent-tint); color: var(--accent); }
 .badge {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px;
@@ -315,6 +325,8 @@ select.input {
   display: flex; align-items: center; justify-content: center; flex: none; box-shadow: var(--shadow-1);
 }
 .stepper-btn:active { transform: scale(.92); background: var(--card-2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stepper-btn { background: #3a3a3c; } }
+:root[data-theme="dark"] .stepper-btn { background: #3a3a3c; }
 .stepper-field { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 3px; min-width: 0; }
 .stepper-input {
   width: 100%; min-width: 0; border: 0; background: none; text-align: center; outline: none;

@@ -384,7 +384,7 @@ function renderWelcome(root, ctx) {
     const props = [
       { ic: 'shield', color: '#24b852', title: 'Werbefrei', desc: 'Keine Werbung, kein Abo, kein Konto.' },
       { ic: 'lock', color: '#0a84ff', title: 'Deine Daten bleiben auf deinem iPhone', desc: 'Nur lokal gespeichert – auch offline nutzbar.' },
-      { ic: 'sparkles', color: 'ai', title: 'Claude-Trainer', desc: 'Pläne nach Maß – auch ohne API-Schlüssel.' },
+      { ic: 'sparkles', color: 'ai', title: 'Claude-Trainer', desc: 'Pläne nach Maß – ganz einfach über die Claude-App.' },
     ];
     return [
       h('div.pr-hero-brand',
@@ -565,7 +565,7 @@ function renderWelcome(root, ctx) {
         goal ? h('div.pr-done-goal', leadTile(xicon(goal.icon, { size: 16, stroke: 2.3 }), goal.color), h('span', 'Ziel: ', h('strong', goal.title))) : null),
       h('div.hero-card.ai.pr-done-ai',
         h('div.pr-done-ai-head', h('span.pr-done-ai-icon', icon('sparkles', { size: 22 })), h('h3', 'Dein Plan nach Maß')),
-        h('p', 'Claude stellt dir einen Plan zusammen, der zu Ziel, Zeit und Ausstattung passt. Klappt auch ohne API-Schlüssel – über die Claude-App.'),
+        h('p', 'Claude stellt dir einen Plan zusammen, der zu Ziel, Zeit und Ausstattung passt. Klappt ganz einfach über die Claude-App – ohne Einrichtung.'),
         h('button.btn.btn-block.pr-done-ai-btn', { type: 'button', onclick: () => navigate('#/plans/coach') }, icon('sparkles', { size: 18 }), 'Plan mit Claude erstellen')),
       h('button.btn.btn-secondary.btn-block.btn-large.pr-done-later', { type: 'button', onclick: () => navigate('#/training') }, 'Erstmal umschauen'),
       h('button.pr-link-btn.pr-done-offline', { type: 'button', onclick: () => navigate('#/plans/generator') },
