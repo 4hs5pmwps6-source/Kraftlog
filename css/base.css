@@ -298,7 +298,7 @@ select.input {
 }
 .input::placeholder { color: var(--text-3); }
 .search-field { position: relative; }
-.search-field .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.search-field > .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
 .search-field .input { padding-left: 40px; min-height: 42px; background: var(--fill); box-shadow: none; border-radius: 12px; }
 
 /* Stepper */
@@ -325,6 +325,10 @@ select.input {
   font-size: 14px; font-weight: 600; padding: 0 8px; transition: background .18s, box-shadow .18s;
 }
 .segment.active { background: var(--bg-elevated); box-shadow: 0 2px 8px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+.segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Dunkel: aktives Segment wie in iOS deutlich heller als die Fläche */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .segment.active { background: #636366; box-shadow: none; } }
+:root[data-theme="dark"] .segment.active { background: #636366; box-shadow: none; }
 
 /* Schalter */
 .switch { position: relative; display: inline-flex; flex: none; }
@@ -435,6 +439,11 @@ body.no-tabbar .global-banner { bottom: calc(var(--safe-bottom) + 8px); }
 .dialog-text { margin: 0 0 8px; color: var(--text-2); font-size: 16px; line-height: 1.45; }
 
 .action-list { display: flex; flex-direction: column; background: var(--card); border-radius: var(--radius); overflow: hidden; }
+/* Dunkel: Sheets haben selbst --bg-elevated (= --card) → Aktionsliste eine Stufe heller */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet .action-list { background: var(--card-2); } }
+:root[data-theme="dark"] .sheet .action-list { background: var(--card-2); }
+.action-item .action-check { margin-left: auto; color: var(--accent); display: flex; }
+.action-item.selected { font-weight: 600; }
 .action-item { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 16px; border: 0; background: none; font-size: 17px; color: var(--text); text-align: left; }
 .action-item + .action-item { border-top: .5px solid var(--separator); }
 .action-item:active { background: var(--fill); }

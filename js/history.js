@@ -16,11 +16,13 @@ function workingSets(ex) {
 /**
  * Verlauf einer Übung, neueste zuerst:
  * [{ workoutId, startedAt, sets, bestSet, bestE1rm, maxWeight, volume, totalReps }]
+ * Optionen: excludeWorkoutId (dieses Training auslassen), before (nur Trainings, die vor diesem Zeitpunkt begannen).
  */
-export function exerciseHistory(exerciseId, { excludeWorkoutId } = {}) {
+export function exerciseHistory(exerciseId, { excludeWorkoutId, before } = {}) {
   const out = [];
   for (const w of workoutsSorted()) {
     if (w.id === excludeWorkoutId) continue;
+    if (before != null && w.startedAt >= before) continue;
     for (const ex of w.exercises || []) {
       if (ex.exerciseId !== exerciseId) continue;
       const sets = workingSets(ex);
@@ -59,15 +61,17 @@ export function exerciseRecords(exerciseId, opts) {
 }
 
 /**
- * Neue Rekorde eines (gerade beendeten) Trainings im Vergleich zu allen früheren.
+ * Neue Rekorde eines Trainings im Vergleich zu den anderen Trainings.
+ * onlyEarlier: nur mit Trainings vergleichen, die VOR diesem begonnen haben (für Detailansichten älterer
+ * Trainings). Ohne die Option wird mit allen anderen verglichen (richtig für ein gerade beendetes Training).
  * Gibt [{ exerciseId, kind: 'e1rm'|'weight'|'volume', value, previous }] zurück.
  */
-export function detectRecords(workout) {
+export function detectRecords(workout, { onlyEarlier = false } = {}) {
   const out = [];
   for (const ex of workout.exercises || []) {
     const sets = workingSets(ex);
     if (!sets.length) continue;
-    const prev = exerciseRecords(ex.exerciseId, { excludeWorkoutId: workout.id });
+    const prev = exerciseRecords(ex.exerciseId, { excludeWorkoutId: workout.id, before: onlyEarlier ? workout.startedAt : undefined });
     if (!prev.sessions) continue; // erste Ausführung zählt nicht als Rekord
     let bestE = 0, maxW = 0, vol = 0;
     for (const s of sets) {

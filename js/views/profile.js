@@ -395,7 +395,22 @@ function renderWelcome(root, ctx) {
           h('span.pr-prop-icon' + (pp.color === 'ai' ? '.ai' : ''), { style: pp.color === 'ai' ? null : `--opt:${pp.color}` }, xicon(pp.ic, { size: 22, stroke: 2.1 })),
           h('span.pr-prop-main', h('strong', pp.title), h('span', pp.desc))))),
       isStandalone() ? null : installCard(),
+      wasOnboarded ? null : restoreLink(),
     ];
+  }
+
+  /** Neues Gerät / nach „Alle Daten löschen“: Sicherung direkt hier einspielen, ohne Onboarding. */
+  function restoreLink() {
+    const input = h('input.pr-file', { type: 'file', 'aria-label': 'Sicherung auswählen', tabindex: '-1' });
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (f) importFile(f);
+    });
+    return h('div.pr-ob-restore', { style: 'animation-delay:480ms' },
+      input,
+      h('button.pr-link-btn', { type: 'button', onclick: () => input.click() },
+        xicon('download', { size: 17, stroke: 2.3 }), 'Sicherung wiederherstellen'));
   }
 
   function installCard() {
@@ -653,6 +668,111 @@ function renderWelcome(root, ctx) {
   }
 
   draw('in');
+}
+
+// ===========================================================================
+// Sicherung importieren (Profil und Willkommen)
+// ===========================================================================
+
+function counts() {
+  return {
+    workouts: store.all('workouts').filter((w) => w.endedAt).length,
+    plans: store.all('plans').length,
+    foodLog: store.all('foodLog').length,
+    bodyweight: store.all('bodyweight').length,
+    exercises: store.all('exercises').length,
+  };
+}
+
+function countsText(c) {
+  return [plural(c.workouts, 'Training', 'Trainings'), plural(c.plans, 'Plan', 'Pläne'), plural(c.foodLog, 'Mahlzeit', 'Mahlzeiten')].map((x) => x.replace(/ /g, '\u00a0')).join(' · ');
+}
+
+function validateBackup(data) {
+  if (!data || typeof data !== 'object' || data.app !== 'KraftLog' || !data.collections || typeof data.collections !== 'object') {
+    throw new Error('Diese Datei ist keine KraftLog-Sicherung.');
+  }
+  if (Number(data.format) > 1) throw new Error('Diese Sicherung stammt aus einer neueren KraftLog-Version. Bitte aktualisiere die App.');
+  for (const c of COLLECTIONS) {
+    const v = data.collections[c];
+    if (v != null && !Array.isArray(v)) throw new Error('Die Sicherung ist beschädigt und kann nicht importiert werden.');
+  }
+  if (data.meta != null && (typeof data.meta !== 'object' || Array.isArray(data.meta))) {
+    throw new Error('Die Sicherung ist beschädigt und kann nicht importiert werden.');
+  }
+}
+
+async function importFile(file) {
+  let data;
+  try {
+    if (file.size > 50 * 1024 * 1024) throw new Error('Die Datei ist zu groß für eine KraftLog-Sicherung.');
+    const text = await file.text();
+    try { data = JSON.parse(text); } catch { throw new Error('Diese Datei ist keine KraftLog-Sicherung (kein gültiges Format).'); }
+    validateBackup(data);
+  } catch (err) {
+    const es = sheet({
+      title: 'Import nicht möglich',
+      content: h('div.pr-import-err',
+        h('div.pr-import-err-icon', xicon('alert', { size: 28, stroke: 2.1 })),
+        h('p.pr-import-err-msg', err.message),
+        h('p.pr-sheet-hint', 'Wähle eine Datei, die du in KraftLog mit „Sicherung exportieren“ erstellt hast – sie heißt z. B. „KraftLog-Sicherung-2026-01-31.json“.')),
+      actions: [h('button.btn.btn-primary', { type: 'button', onclick: () => es.close() }, 'OK')],
+    });
+    return;
+  }
+  const col = data.collections;
+  const n = (k) => (Array.isArray(col[k]) ? col[k].filter((r) => r && r.id).length : 0);
+  const nWorkouts = Array.isArray(col.workouts) ? col.workouts.filter((w) => w && w.id && w.endedAt).length : 0;
+  const when = data.exportedAt && !Number.isNaN(Date.parse(data.exportedAt)) ? new Date(data.exportedAt) : null;
+  const cur = counts();
+  const curHas = cur.workouts + cur.plans + cur.foodLog + cur.bodyweight > 0;
+  const pName = data.meta && data.meta.profile && data.meta.profile.name;
+
+  const content = h('div.pr-import',
+    h('div.pr-import-file',
+      h('span.pr-import-icon', xicon('database', { size: 22 })),
+      h('div',
+        h('strong', when ? `Sicherung vom ${formatDate(when)}` : 'KraftLog-Sicherung'),
+        h('span', [when ? `${formatTime(when)} Uhr` : null, pName ? `Profil: ${pName}` : null].filter(Boolean).join(' · ') || file.name))),
+    h('div.pr-import-grid',
+      importStat(nWorkouts, 'Trainings'),
+      importStat(n('plans'), 'Pläne'),
+      importStat(n('foodLog'), 'Mahlzeiten'),
+      importStat(n('bodyweight'), 'Gewichte')),
+    h('div.pr-import-warn', xicon('alert', { size: 18, stroke: 2.3 }),
+      h('span', curHas
+        ? `Deine aktuellen Daten (${countsText(cur)}) werden dabei vollständig ersetzt.`
+        : 'Die Daten werden auf diesem Gerät wiederhergestellt.',
+      ' Dein API-Schlüssel bleibt erhalten.')));
+
+  let go = false;
+  const s = sheet({
+    title: 'Sicherung importieren?',
+    content,
+    actions: [
+      h('button.btn.btn-secondary', { type: 'button', onclick: () => s.close() }, 'Abbrechen'),
+      h('button.btn.btn-primary.pr-import-confirm', { type: 'button', onclick: () => { go = true; s.close(); } }, 'Importieren'),
+    ],
+    onClose: async () => {
+      if (!go) return;
+      try {
+        await store.importAll(data);
+        if (!store.getMeta('onboarded')) store.setMeta('onboarded', true);
+        if (when) store.setMeta('lastBackupAt', when.getTime());
+        await store.flush();
+        flash(`Sicherung importiert – ${plural(nWorkouts, 'Training', 'Trainings')} wiederhergestellt`);
+        history.replaceState(null, '', '#/profile');
+        location.reload();
+      } catch (err) {
+        console.error(err);
+        toast('Import fehlgeschlagen: ' + (err && err.message ? err.message : err), { type: 'error', duration: 5000 });
+      }
+    },
+  });
+}
+
+function importStat(n, label) {
+  return h('div.pr-import-stat', h('strong', fmtNum(n, 0)), h('span', label));
 }
 
 // ===========================================================================
@@ -1206,20 +1326,6 @@ function renderProfile(root, ctx) {
 
   // -------------------------------------------------------------------- Daten
 
-  function counts() {
-    return {
-      workouts: store.all('workouts').filter((w) => w.endedAt).length,
-      plans: store.all('plans').length,
-      foodLog: store.all('foodLog').length,
-      bodyweight: store.all('bodyweight').length,
-      exercises: store.all('exercises').length,
-    };
-  }
-
-  function countsText(c) {
-    return [plural(c.workouts, 'Training', 'Trainings'), plural(c.plans, 'Plan', 'Pläne'), plural(c.foodLog, 'Mahlzeit', 'Mahlzeiten')].map((x) => x.replace(/ /g, '\u00a0')).join(' · ');
-  }
-
   function dataSection() {
     const last = store.getMeta('lastBackupAt');
     const c = counts();
@@ -1298,93 +1404,6 @@ function renderProfile(root, ctx) {
       console.error(err);
       toast('Sicherung konnte nicht gespeichert werden.', { type: 'error' });
     }
-  }
-
-  function validateBackup(data) {
-    if (!data || typeof data !== 'object' || data.app !== 'KraftLog' || !data.collections || typeof data.collections !== 'object') {
-      throw new Error('Diese Datei ist keine KraftLog-Sicherung.');
-    }
-    if (Number(data.format) > 1) throw new Error('Diese Sicherung stammt aus einer neueren KraftLog-Version. Bitte aktualisiere die App.');
-    for (const c of COLLECTIONS) {
-      const v = data.collections[c];
-      if (v != null && !Array.isArray(v)) throw new Error('Die Sicherung ist beschädigt und kann nicht importiert werden.');
-    }
-    if (data.meta != null && (typeof data.meta !== 'object' || Array.isArray(data.meta))) {
-      throw new Error('Die Sicherung ist beschädigt und kann nicht importiert werden.');
-    }
-  }
-
-  async function importFile(file) {
-    let data;
-    try {
-      if (file.size > 50 * 1024 * 1024) throw new Error('Die Datei ist zu groß für eine KraftLog-Sicherung.');
-      const text = await file.text();
-      try { data = JSON.parse(text); } catch { throw new Error('Diese Datei ist keine KraftLog-Sicherung (kein gültiges Format).'); }
-      validateBackup(data);
-    } catch (err) {
-      const es = sheet({
-        title: 'Import nicht möglich',
-        content: h('div.pr-import-err',
-          h('div.pr-import-err-icon', xicon('alert', { size: 28, stroke: 2.1 })),
-          h('p.pr-import-err-msg', err.message),
-          h('p.pr-sheet-hint', 'Wähle eine Datei, die du in KraftLog mit „Sicherung exportieren“ erstellt hast – sie heißt z. B. „KraftLog-Sicherung-2026-01-31.json“.')),
-        actions: [h('button.btn.btn-primary', { type: 'button', onclick: () => es.close() }, 'OK')],
-      });
-      return;
-    }
-    const col = data.collections;
-    const n = (k) => (Array.isArray(col[k]) ? col[k].filter((r) => r && r.id).length : 0);
-    const nWorkouts = Array.isArray(col.workouts) ? col.workouts.filter((w) => w && w.id && w.endedAt).length : 0;
-    const when = data.exportedAt && !Number.isNaN(Date.parse(data.exportedAt)) ? new Date(data.exportedAt) : null;
-    const cur = counts();
-    const curHas = cur.workouts + cur.plans + cur.foodLog + cur.bodyweight > 0;
-    const pName = data.meta && data.meta.profile && data.meta.profile.name;
-
-    const content = h('div.pr-import',
-      h('div.pr-import-file',
-        h('span.pr-import-icon', xicon('database', { size: 22 })),
-        h('div',
-          h('strong', when ? `Sicherung vom ${formatDate(when)}` : 'KraftLog-Sicherung'),
-          h('span', [when ? `${formatTime(when)} Uhr` : null, pName ? `Profil: ${pName}` : null].filter(Boolean).join(' · ') || file.name))),
-      h('div.pr-import-grid',
-        importStat(nWorkouts, 'Trainings'),
-        importStat(n('plans'), 'Pläne'),
-        importStat(n('foodLog'), 'Mahlzeiten'),
-        importStat(n('bodyweight'), 'Gewichte')),
-      h('div.pr-import-warn', xicon('alert', { size: 18, stroke: 2.3 }),
-        h('span', curHas
-          ? `Deine aktuellen Daten (${countsText(cur)}) werden dabei vollständig ersetzt.`
-          : 'Die Daten werden auf diesem Gerät wiederhergestellt.',
-        ' Dein API-Schlüssel bleibt erhalten.')));
-
-    let go = false;
-    const s = sheet({
-      title: 'Sicherung importieren?',
-      content,
-      actions: [
-        h('button.btn.btn-secondary', { type: 'button', onclick: () => s.close() }, 'Abbrechen'),
-        h('button.btn.btn-primary.pr-import-confirm', { type: 'button', onclick: () => { go = true; s.close(); } }, 'Importieren'),
-      ],
-      onClose: async () => {
-        if (!go) return;
-        try {
-          await store.importAll(data);
-          if (!store.getMeta('onboarded')) store.setMeta('onboarded', true);
-          if (when) store.setMeta('lastBackupAt', when.getTime());
-          await new Promise((r) => setTimeout(r, 150));
-          flash(`Sicherung importiert – ${plural(nWorkouts, 'Training', 'Trainings')} wiederhergestellt`);
-          history.replaceState(null, '', '#/profile');
-          location.reload();
-        } catch (err) {
-          console.error(err);
-          toast('Import fehlgeschlagen: ' + (err && err.message ? err.message : err), { type: 'error', duration: 5000 });
-        }
-      },
-    });
-  }
-
-  function importStat(n, label) {
-    return h('div.pr-import-stat', h('strong', fmtNum(n, 0)), h('span', label));
   }
 
   function clearAllFlow() {

@@ -1,6 +1,6 @@
 // Service Worker: macht KraftLog offline-fähig.
 // Bei jeder Änderung an App-Dateien VERSION erhöhen, damit das iPhone die neue Version lädt.
-const VERSION = 'kraftlog-v1';
+const VERSION = 'kraftlog-v2';
 
 const ASSETS = [
   './',
@@ -42,7 +42,8 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(VERSION)
-      .then((cache) => cache.addAll(ASSETS))
+      // cache: 'reload' → am HTTP-Cache vorbei, damit nach einem Update keine veralteten Dateien vorgehalten werden
+      .then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });

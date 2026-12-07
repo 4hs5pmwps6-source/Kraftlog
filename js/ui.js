@@ -15,17 +15,25 @@ import { fmtNum, parseNum } from './util.js';
  * alle anderen → setAttribute bzw. Property (value, checked, disabled ...).
  * Kinder: Strings, Zahlen, Elemente, Arrays, null/false (ignoriert).
  */
+const SVG_TAGS = new Set(['svg', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'g', 'text', 'tspan',
+  'defs', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'use', 'pattern']);
+
 export function h(sel, attrs, ...children) {
   if (attrs == null || typeof attrs !== 'object' || attrs instanceof Node || Array.isArray(attrs)) {
     if (attrs != null && attrs !== false) children.unshift(attrs);
     attrs = {};
   }
-  const m = sel.match(/^([a-z0-9-]*)(#[\w-]+)?((?:\.[\w-]+)*)$/i);
+  // 'tag#id.klasse' – #id und .klassen in beliebiger Reihenfolge
+  const m = sel.match(/^([a-z][a-z0-9-]*)?((?:[#.][\w-]+)*)$/i);
+  if (!m) console.warn('[h] Ungültiger Selektor:', sel);
   const tag = (m && m[1]) || 'div';
-  const isSvg = tag === 'svg' || tag === 'path' || tag === 'circle' || tag === 'line' || tag === 'polyline' || tag === 'rect' || tag === 'g' || tag === 'text';
+  const isSvg = SVG_TAGS.has(tag);
   const el = isSvg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
-  if (m && m[2]) el.id = m[2].slice(1);
-  if (m && m[3]) for (const c of m[3].split('.').filter(Boolean)) el.classList.add(c);
+  if (m && m[2]) {
+    for (const [, kind, name] of m[2].matchAll(/([#.])([\w-]+)/g)) {
+      if (kind === '#') el.id = name; else el.classList.add(name);
+    }
+  }
 
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
@@ -105,6 +113,14 @@ const ICONS = {
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
   key: '<circle cx="8" cy="15" r="4.5"/><path d="M11.5 12L20 3.5M16.5 7l3 3M14 9.5l2 2"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z"/>',
+  home: '<path d="M3.5 11.5L12 4.5l8.5 7"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
+  external: '<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  share: '<path d="M12 14.5V3.5M8 7.5l4-4 4 4"/><path d="M8.5 10.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  shield: '<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5-7.5-9.5V6Z"/><path d="M8.7 12.2l2.3 2.3 4.3-4.6"/>',
+  star: '<path d="M12 4.5l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5L4.8 9.7l5-.6Z"/>',
+  alert: '<path d="M10.3 4.4L2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4.5M12 17.2h.01"/>',
 };
 
 /** SVG-Icon als Element. */
@@ -239,15 +255,21 @@ export function confirmDialog({ title, text, confirmLabel = 'OK', cancelLabel = 
   });
 }
 
-/** Auswahlmenü (Action-Sheet). options: [{ label, value, danger, icon }]. Liefert Promise<value|null>. */
+/**
+ * Auswahlmenü (Action-Sheet). options: [{ label, value, danger, icon, selected }]. Liefert Promise<value|null>.
+ * selected: true → Option ist die aktuelle Auswahl (Häkchen rechts).
+ */
 export function actionSheet({ title, options }) {
   return new Promise((resolve) => {
     let result = null;
     const s = sheet({
       title,
-      content: h('div.action-list', options.map((o) =>
-        h('button.action-item' + (o.danger ? '.danger' : ''), { type: 'button', onclick: () => { result = o.value; s.close(); } },
-          o.icon ? icon(o.icon) : null, h('span', o.label)))),
+      content: h('div.action-list', options.filter(Boolean).map((o) =>
+        h('button.action-item' + (o.danger ? '.danger' : '') + (o.selected ? '.selected' : ''), {
+          type: 'button', 'aria-current': o.selected ? 'true' : null, onclick: () => { result = o.value; s.close(); },
+        },
+          o.icon ? icon(o.icon) : null, h('span', o.label),
+          o.selected ? h('span.action-check', icon('check', { size: 18, stroke: 2.8 })) : null))),
       onClose: () => resolve(result),
     });
   });

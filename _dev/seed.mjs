@@ -66,7 +66,7 @@ export async function seed() {
       dayIdx++;
       const prog = 6 - week;
       const exercises = day.exercises.map((pe, i) => {
-        const base = startWeights[pe.exerciseId] || 20;
+        const base = startWeights[pe.exerciseId] ?? 20;
         const w = base === 0 ? 0 : Math.round((base + prog * (base > 60 ? 2.5 : 1)) / 1.25) * 1.25;
         return {
           id: 'we_' + week + '_' + offset + '_' + i,

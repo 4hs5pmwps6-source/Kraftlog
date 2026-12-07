@@ -4,7 +4,9 @@
 //
 // Sammlungen (Objekte mit Feld `id`):
 //   workouts, plans, foodLog, foods, bodyweight, exercises
-// Meta (Schlüssel/Wert): profile, settings, activeWorkout, activePlanId, nutritionTargets, ...
+// Meta (Schlüssel/Wert): onboarded, profile, settings, activeWorkout, activePlanId, restTimer,
+//   nutritionTargets, coachChat, coachDraft, lastBackupAt (Zeitpunkt der letzten Sicherung),
+//   trStopwatch (Stoppuhr der Timer-Seite)
 
 import { uid } from './util.js';
 
@@ -57,9 +59,11 @@ function readAll(storeName) {
   });
 }
 
+const pendingWrites = new Set();
+
 function write(storeName, op, value) {
   if (!db) return Promise.resolve();
-  return new Promise((resolve, reject) => {
+  const p = new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
     const os = tx.objectStore(storeName);
     if (op === 'put') os.put(value);
@@ -69,6 +73,10 @@ function write(storeName, op, value) {
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Transaktion abgebrochen'));
   }).catch((err) => { errorHandler(err); throw err; });
+  pendingWrites.add(p);
+  const done = () => pendingWrites.delete(p);
+  p.then(done, done);
+  return p;
 }
 
 function emit(keys, detail) {
@@ -80,6 +88,12 @@ function emit(keys, detail) {
       try { fn(detail); } catch (e) { console.error(e); }
     }
   }
+}
+
+/** Nach Import/Löschen: alle Sammlungen und alle (alten wie neuen) Meta-Schlüssel benachrichtigen. */
+function emitAll(oldMetaKeys, detail) {
+  const metaKeys = new Set([...oldMetaKeys, ...cache.meta.keys()]);
+  emit([...COLLECTIONS, 'meta', ...[...metaKeys].map((k) => 'meta:' + k)], detail);
 }
 
 function assertCollection(col) {
@@ -110,6 +124,11 @@ export const store = {
   get persistent() { return persistentOk; },
 
   onError(fn) { errorHandler = fn; },
+
+  /** Wartet, bis alle bisher angestoßenen Schreibvorgänge in IndexedDB abgeschlossen sind (z. B. vor location.reload()). */
+  async flush() {
+    while (pendingWrites.size) await Promise.allSettled([...pendingWrites]);
+  },
 
   // ----- Sammlungen -----
 
@@ -219,20 +238,23 @@ export const store = {
         await write(c, 'put', row).catch(() => {});
       }
     }
+    const oldMetaKeys = [...cache.meta.keys()];
     cache.meta.clear();
     await write(META, 'clear').catch(() => {});
     for (const [k, v] of Object.entries(data.meta || {})) {
+      if (v === undefined || v === null) continue;
       const value = k === 'settings' ? { ...v, apiKey: keepApiKey } : v;
       cache.meta.set(k, value);
       await write(META, 'put', { key: k, value }).catch(() => {});
     }
-    emit([], { type: 'import' });
+    emitAll(oldMetaKeys, { type: 'import' });
   },
 
   async clearAll() {
     for (const c of COLLECTIONS) { cache[c].clear(); await write(c, 'clear').catch(() => {}); }
+    const oldMetaKeys = [...cache.meta.keys()];
     cache.meta.clear();
     await write(META, 'clear').catch(() => {});
-    emit([], { type: 'clear' });
+    emitAll(oldMetaKeys, { type: 'clear' });
   },
 };

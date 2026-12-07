@@ -65,7 +65,7 @@ export const EXERCISES = [
   E('latzug_eng', 'Latzug (eng, neutral)', 'ruecken', ['bizeps'], 'kabel', 'compound'),
   E('rudern_lh', 'Langhantelrudern', 'ruecken', ['bizeps', 'unterarme'], 'langhantel', 'compound', { aliases: ['barbell row', 'vorgebeugtes rudern'] }),
   E('rudern_kh', 'Kurzhantelrudern (einarmig)', 'ruecken', ['bizeps'], 'kurzhantel', 'compound', { aliases: ['one arm row'] }),
-  E('kabelrudern', 'Rudern am Kabel (sitzend)', 'ruecken', ['bizeps'], 'kabel', 'compound', { aliases: ['seated row'] }),
+  E('kabelrudern', 'Rudern am Kabel (sitzend)', 'ruecken', ['bizeps'], 'kabel', 'compound', { aliases: ['seated row', 'kabelrudern', 'rudern am kabel'] }),
   E('rudermaschine', 'Rudermaschine (Brustgestützt)', 'ruecken', ['bizeps'], 'maschine', 'compound', { aliases: ['t-bar'] }),
   E('tbar_rudern', 'T-Bar-Rudern', 'ruecken', ['bizeps'], 'langhantel', 'compound'),
   E('pullover_kabel', 'Überzüge am Kabel (Straight-Arm)', 'ruecken', [], 'kabel', 'isolation', { aliases: ['pullover'] }),
@@ -143,7 +143,7 @@ export const EXERCISES = [
   // ---------------- Bauch & Core
   E('plank', 'Unterarmstütz (Plank)', 'bauch', [], 'koerpergewicht', 'isolation', { bw: true, timed: true }),
   E('crunches', 'Crunches', 'bauch', [], 'koerpergewicht', 'isolation', { bw: true }),
-  E('beinheben_haengend', 'Beinheben hängend', 'bauch', [], 'koerpergewicht', 'isolation', { bw: true, aliases: ['hanging leg raise'] }),
+  E('beinheben_haengend', 'Beinheben hängend', 'bauch', [], 'koerpergewicht', 'isolation', { bw: true, aliases: ['hanging leg raise', 'hängendes beinheben'] }),
   E('kabelcrunch', 'Kabel-Crunch', 'bauch', [], 'kabel', 'isolation'),
   E('ab_wheel', 'Ab-Roller', 'bauch', ['ruecken'], 'koerpergewicht', 'isolation', { bw: true, aliases: ['ab wheel'] }),
   E('russian_twist', 'Russian Twist', 'bauch', [], 'koerpergewicht', 'isolation', { bw: true }),
@@ -199,10 +199,30 @@ export function matchExerciseByName(name) {
   if (hit) return hit.id;
   hit = all.find((e) => (e.aliases || []).some((a) => normalize(a) === q));
   if (hit) return hit.id;
-  // Teiltreffer: alle Wörter der Anfrage im Namen enthalten
+  // Teiltreffer: alle Wörter der Anfrage im Namen (oder Alias) enthalten – bester Treffer per Punktwertung:
+  // gleicher Grundname (ohne Klammerzusatz) > Name beginnt mit der Anfrage > kürzerer (allgemeinerer) Name > Katalogreihenfolge.
   const words = q.replace(/[()]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
-  hit = all.find((e) => { const n = normalize(e.name); return words.length && words.every((w) => n.includes(w)); });
-  return hit ? hit.id : null;
+  if (!words.length) return null;
+  const baseOf = (n) => normalize(n).replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const qBase = baseOf(name);
+  // Gleichstand: Katalogreihenfolge (die gebräuchliche Variante steht zuerst, z. B. Bankdrücken → Langhantel).
+  const rank = (e) => { const i = EXERCISES.indexOf(BUILTIN.get(e.id)); return i < 0 ? EXERCISES.length : i; };
+  let best = null, bestScore = -Infinity;
+  for (const e of all) {
+    const n = normalize(e.name);
+    const hay = [n, ...(e.aliases || []).map(normalize)].join(' ');
+    if (!words.every((w) => hay.includes(w))) continue;
+    let score = 0;
+    // Gleicher Grundname: nur der Klammerzusatz unterscheidet sich → Katalogreihenfolge entscheidet, nicht die Länge.
+    if (baseOf(e.name) === qBase) score += 100;
+    else score -= n.length * 0.1;
+    if (n.startsWith(words[0])) score += 20;
+    if (words.every((w) => n.includes(w))) score += 10;
+    if (!e.custom) score += 1;
+    score -= rank(e) * 1e-4;
+    if (score > bestScore) { best = e; bestScore = score; }
+  }
+  return best ? best.id : null;
 }
 
 /** Eigene Übung anlegen und ID zurückgeben. */

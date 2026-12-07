@@ -4,10 +4,10 @@
   "1": "done",
   "2": "done",
   "3": "done",
-  "4": "active",
+  "4": "done",
   "5": "done",
   "6": "done",
-  "7": "todo",
+  "7": "active",
   "8": "todo",
   "9": "todo",
   "10": "todo",
@@ -74,11 +74,23 @@
   {
    "t": "2026-12-07T12:50:45Z",
    "text": "Statistik & Diagramme: fertig"
+  },
+  {
+   "t": "2026-12-07T12:57:22Z",
+   "text": "Alle 6 Bereiche fertig – Kurztest aller Tabs ohne Fehler; Gesamtprüfung gestartet"
+  },
+  {
+   "t": "2026-12-07T12:57:22Z",
+   "text": "Ernährung & Kalorien: fertig"
+  },
+  {
+   "t": "2026-12-07T12:57:22Z",
+   "text": "Gesamttest auf simuliertem iPhone: gestartet"
   }
  ],
  "force": {},
  "notes": {},
- "parallel": 4,
+ "parallel": 1,
  "dead": [
   "a76a29d54a13903df",
   "ac459875daf4dea09"
@@ -87,6 +99,7 @@
   "3": 1796646160.4634376,
   "4": 1796646160.4634376,
   "5": 1796646203.6311433,
-  "6": 1796646203.6311433
+  "6": 1796646203.6311433,
+  "7": 1796648242.1847024
  }
 }

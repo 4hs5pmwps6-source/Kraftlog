@@ -99,6 +99,8 @@
   font-size: 15px; font-weight: 600; padding: 8px 0; min-height: 40px;
 }
 .pr-link-btn:active { opacity: .5; }
+.pr-ob-restore { display: flex; justify-content: center; margin-top: 10px; animation: pr-in-up .55s var(--ease) both; }
+.pr-ob-restore .pr-link-btn { gap: 7px; }
 
 /* Fixe Leiste unten */
 .pr-ob-spacer { height: 116px; }

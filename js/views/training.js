@@ -727,7 +727,7 @@ function createEditor({ getW, mode, commit, onAddExercise }) {
     const s = ex.sets.find((x) => x.id === setId);
     if (!s) return;
     const options = Object.entries(SET_TYPES).map(([value, t]) => ({
-      value, icon: t.icon, label: t.label + (s.type === value ? '  ✓' : ''),
+      value, icon: t.icon, label: t.label, selected: s.type === value,
     }));
     options.push({ value: '__delete', label: 'Satz löschen', icon: 'trash', danger: true });
     const v = await actionSheet({ title: lbl.label === 'A' ? 'Aufwärmsatz' : `Satz ${lbl.label}`, options });

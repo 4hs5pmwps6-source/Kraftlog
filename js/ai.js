@@ -98,7 +98,7 @@ export function responseJson(res) {
 function toAiError(err, sdk) {
   const is = (name) => sdk[name] && err instanceof sdk[name];
   if (is('APIUserAbortError')) return new AiError('Abgebrochen.', { kind: 'aborted', cause: err });
-  if (is('AuthenticationError')) return new AiError('Der API-Schlüssel ist ungültig. Bitte in „Profil → KI-Trainer“ prüfen.', { kind: 'auth', cause: err });
+  if (is('AuthenticationError')) return new AiError('Der API-Schlüssel ist ungültig. Bitte im Profil unter „Claude-Trainer“ prüfen.', { kind: 'auth', cause: err });
   if (is('PermissionDeniedError')) return new AiError('Der API-Schlüssel hat keine Berechtigung für dieses Modell.', { kind: 'auth', cause: err });
   if (is('PaymentRequiredError')) return new AiError('Dein Anthropic-Guthaben ist aufgebraucht. Bitte in der Anthropic Console aufladen.', { kind: 'auth', cause: err });
   if (is('RateLimitError')) return new AiError('Zu viele Anfragen in kurzer Zeit. Bitte einen Moment warten.', { kind: 'ratelimit', cause: err });
