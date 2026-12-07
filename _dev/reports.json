@@ -1,0 +1,104 @@
+{
+ "training": {
+  "area": "training",
+  "files": [
+   "/home/user/kraftlog/js/views/training.js",
+   "/home/user/kraftlog/js/views/timer.js",
+   "/home/user/kraftlog/css/training.css"
+  ],
+  "summary": "Implemented the complete Training tab. training.js exports startWorkout({name, planId, dayId, exercises}) → Promise<boolean> (confirms discarding a running workout, pre-fills each set from lastPerformance or target reps, unlocks iOS audio synchronously, navigates to #/training/workout), isWorkoutActive(), render(root, ctx) and init(app). timer.js exports restTimer {start, add, stop, state, on, resume}. The timer stores only {endAt,total,label} in meta restTimer, always computes the remaining time from endAt, beeps at zero if settings.sound (no beep if it expired more than 4 s ago while backgrounded), requests a screen wake lock during rest and reacts to visibilitychange. timer.js also renders the standalone timer page.\n\nRoutes:\n- #/training home: date subtitle and timer button. The hero card is either 'Training läuft · mm:ss' (live time, sets progress, rest countdown, Fortsetzen) or the next plan day (glass chips to pick another day, exercise preview with '4 × 6–8', estimated minutes, 'Training starten'). Otherwise a 'no plan' card linking #/plans/coach and #/plans/generator, or an 'empty plan' card linking to the plan editor. Then 'Freies Training starten', 'Diese Woche' tiles (count/target with dots, volume, time) and Verlauf (last 5, 'Alle').\n- #/training/workout (tab bar hidden): sticky blurred bar (minimise, name tap → rename, live time, … menu with Umbenennen/Notiz/Übung hinzufügen/Pause starten/Timer/Training verwerfen, accent 'Beenden', thin progress line). Exercise cards: muscle-colour dot, name that wraps to 2 lines with hyphenation, target and rest line, done count, 'Letztes Mal: 4 × 8 · 82,5 kg', progression tip button 'Tipp: +2,5 kg – Übernehmen', notes. Action sheet: Notiz, Pausenzeit (sheet with stepper + presets), Ersetzen (picker), Nach oben/unten, Verlauf ansehen → #/stats/exercise/<id>, Entfernen with confirm and undo toast.\n- Set rows: Satz/A/D/V tap → type menu or delete with undo; 'Vorher' tap copies last values; kg (decimal) and Wdh./Sek. (numeric) inputs with select-on-focus; 44 px ✓ button. Header shows '+kg' for bodyweight exercises and 'Sek.' for timed ones.\n- Ticking ✓ validates the set (focuses the missing field with a shake and toast), marks it done with a green row and pop animation, fills the next empty set, passes an edited weight on to untouched later sets, and auto-starts the rest timer. Pre-filled values look muted until confirmed.\n- Every change is written to meta activeWorkout immediately.\n- Bottom rest panel: label, large countdown, progress bar, −15 s/+15 s/Überspringen. At zero it flashes green 'Pause vorbei – Weiter geht's!'. It hides while typing or while a sheet is open and wraps to 2 rows below 360 px.\n- Beenden: confirms, with the 'N Sätze sind nicht abgehakt und werden verworfen' warning, or offers to discard if nothing is done. Saves only done sets and drops empty exercises. Then shows a celebratory summary sheet (confetti, Dauer/Volumen/Sätze tiles, new records from detectRecords with trophy icons, Details/Fertig).\n- #/training/history: grouped by month with date badges. #/training/history/<id>: stats tiles, plan badge, record badges computed against earlier workouts only, 'Bester Satz' and 1RM per set, Wiederholen, Bearbeiten, Löschen (with confirm). #/training/history/<id>/edit: name, date, time, duration, notes and the same set editor (done toggles, add/remove sets and exercises); asks before leaving with unsaved changes; save toast.\n- #/training/timer: Pausentimer (264 px ring, presets 0:30–5:00 start on tap, ±15 s, Start/Stopp) and Stoppuhr (laps, persisted in meta trStopwatch). Reachable from the workout menu with ?from=workout, where back returns to the workout.\n- init(app) banner: accent-gradient pill 'Training läuft · 12:34' plus rest countdown chip or 'Pause vorbei', toggles body.has-banner, updates every second and on hashchange and store events, tap → workout.\n\nDesign: everything uses base variables and tr- classes, with gold tokens and a sheet-card colour for dark mode. Light and dark mode both checked visually, no horizontal overflow at 375 and 320 px.",
+  "foundation_requests": [
+   "css/base.css (dark mode): .action-list uses var(--card) (#1c1c1e), which equals the dark sheet background (--bg-elevated), so action-sheet groups have no visible card. Suggest '.sheet .action-list { background: var(--card-2) }' in dark. Likewise .segment.active uses var(--bg-elevated) and barely stands out on --fill in dark mode (e.g. use #636366 in dark).",
+   "js/ui.js actionSheet(): no way to mark the currently selected option. Training appends '  ✓' to the label; a `selected: true` option flag rendering a trailing check would be cleaner.",
+   "sw.js: VERSION ('kraftlog-v1') must be bumped when the feature files ship, otherwise installed iPhones keep serving cached stubs.",
+   "js/history.js: detectRecords() compares against ALL other workouts, including later ones. That is correct for a just-finished workout but wrong for historical detail views. Training implements its own recordsBefore(workout); a shared helper (records vs. workouts that started earlier) would keep Stats consistent.",
+   "kraftlog-dev/seed.mjs (dev only): `startWeights[id] || 20` turns plank's 0 into 20+ kg, so the seeded plank shows '25 kg · 1 s'. Use `?? 20`."
+  ],
+  "known_issues": [
+   "Deliberate deviation: the global banner is hidden on the #/training home route (not only on #/training/workout), because the home hero card already shows 'Training läuft · time' plus the rest countdown. Every other route shows the banner. To follow the spec literally, remove the `r === 'training'` line in init().",
+   "The rest-timer beep only plays while the app is in the foreground: iOS suspends JS when backgrounded or locked. Remaining time stays correct (computed from endAt). A screen wake lock is requested during rest (iOS 16.4+) to keep the screen on; where unsupported this fails silently.",
+   "Extra fields beyond the documented model: saved workout exercises carry repsMin/repsMax (used by repeat and the progression tip). activeWorkout sets carry a transient `pre` object and exercises a `tipDismissed` flag; both are stripped when the workout is saved. New meta key 'trStopwatch' holds the stopwatch state.",
+   "History edit drops unticked sets on save (a hint on the page says so); if no done sets remain it offers to delete the workout.",
+   "The progression tip only appears for exercises with a rep-range target (plan or repeat) whose last performance had a weight > 0; it suggests +settings.weightStep.",
+   "Exercise IDs that don't resolve (e.g. a deleted custom exercise) passed to startWorkout show as 'Unbekannte Übung' rather than being dropped.",
+   "At 320 px width, long exercise names wrap or hyphenate and the 'Vorher' column truncates with an ellipsis. No overflow, but tight.",
+   "Date and time inputs on the history edit page render in the test browser's locale format (US) in headless Chromium; on iOS they are native German pickers.",
+   "Reordering exercises is via 'Nach oben/unten' only (no drag and drop).",
+   "The summary sheet appears over #/training after finishing (navigation replaces the workout history entry); 'Details' opens the history detail."
+  ],
+  "flows_tested": [
+   "Seeded home in light and dark: next-day hero, chip switch to another day, week tiles, Verlauf rows, timer header button",
+   "Start the workout from the plan → live screen; tick set 1 → green row, rest panel 2:30; edit set 2's weight to 80 and tick → sets 3–4 follow (82,5→80); meta persisted",
+   "Reload mid-workout → same values, 2 done rows, rest timer still counting (1:29 → 1:28)",
+   "Rest +15 s; exercise action sheet → Pausenzeit sheet → 3:00 saved with toast; set number → Aufwärmsatz ('A' label, target recount)",
+   "Rename via title tap, exercise note, 'Nach unten' reorder with scroll/flash, 'Übung ersetzen' via picker (Latzug → Klimmzüge)",
+   "Progression tip with injected 4×8 @ 85 kg history → 'Übernehmen' sets 87,5 kg on all undone sets",
+   "Rest timer expiry inside the workout → green 'Pause vorbei' flash, then the panel hides; keyboard focus hides the panel",
+   "Minimise → home shows the 'Training läuft' hero with rest countdown; #/plans and #/stats show the banner (has-banner set) with countdown; banner tap → workout",
+   "Timer & Stoppuhr opened from the workout menu → back returns to the workout; the banner shows on the timer page",
+   "Beenden with unticked sets → warning confirm → summary sheet (no records / with record 'Schwerster Satz: 100 kg · vorher 82,5 kg') in light and dark; restTimer and activeWorkout cleared",
+   "Summary 'Details' → history detail; history list grouped by month; detail record badges, Bester Satz, 1RM; Löschen confirm present",
+   "History edit: change weight, add set, untick a set, leave-confirm on Abbrechen, save → toast; unticked set removed; date/time edit updates the subtitle",
+   "Wiederholen from detail → new active workout with the same exercises and set counts, pre-filled from the edited values",
+   "startWorkout while a workout is active → confirm; cancel returns false; contract call as plans.js would make it with a note and an unknown exercise ID",
+   "… menu → Training verwerfen → danger confirm → back to home with toast",
+   "Free workout: empty state → picker with 3 exercises (search + multi-select) → cards; Kabel-Crunch with no history → missing-field shake/toast, then tick fills set 2",
+   "Fresh user (onboarded, no data): no-plan card with Claude/Plan-Assistent buttons, empty Verlauf, empty history list, missing history ID page, #/training/workout without an active workout redirects home",
+   "Bodyweight/timed exercises (Klimmzüge '+kg', Plank 'Sek.'), set delete + undo toast, first-ever workout summary without records",
+   "Active plan with zero days → 'hat noch keine Trainingstage' card",
+   "Standalone timer: preset start, running ring, Stopp, done flash 'Fertig'; stopwatch start/laps/pause; dark mode",
+   "Width checks at 375 and 320 px for workout, home, history, detail, timer → no horizontal overflow; rest panel layout verified",
+   "node --check on training.js and timer.js; every shot.mjs run reported 'Keine Konsolenfehler'"
+  ]
+ },
+ "plans": {
+  "area": "plans",
+  "files": [
+   "/home/user/kraftlog/js/views/plans.js",
+   "/home/user/kraftlog/js/views/plan-generator.js",
+   "/home/user/kraftlog/css/plans.css"
+  ],
+  "summary": "The Plans tab (tab 2) is built. I only changed the three files I own. It uses the UI kit, CSS variables and the pl- class prefix, and works in light and dark mode. All text is German and uses \"du\". Both JS files pass `node --check`, and every test run below ended with \"Keine Konsolenfehler\".\n\nRouting in plans.js: `coach` goes to coach.js, loaded dynamically and cleaned up on exit. `generator` goes to plan-generator.js. `new` and `<id>/edit` open the editor, `<id>` opens the detail page, and anything else shows the overview.\n\n**Overview**\n- Purple .hero-card.ai \"Claude-Trainer\" card with the pills \"Ohne API-Schlüssel\" and \"Nutzt deine Daten\", and a white \"Plan mit Claude erstellen\" button.\n- Active-plan card: badges, stats (days, exercises, about how many minutes), one chip per day with the next day highlighted, and an \"Als Nächstes\" line with a Starten button.\n- An info box when plans exist but none is active, then a list of the other plans.\n- Empty state, and \"Neuen Plan erstellen\" tiles (Plan-Assistent / Eigener Plan).\n- A + button opens an action sheet: Claude-Trainer, Plan-Assistent or Eigener Plan.\n\n**Detail**\n- Badges, description and three stat tiles. When the plan isn't active, a button \"Als aktiven Plan setzen\".\n- Day cards: the next day is highlighted with \"Als Nächstes\" and every day has its own Starten button. It calls `startWorkout({name, planId, dayId, exercises})` from training.js (imported dynamically) and unlocks audio first.\n- Progression and notes cards, and a weekly-volume chart per muscle (10–20 sets target zone, secondary muscles count half).\n- Actions list (edit, duplicate, delete) and a ⋯ menu (edit, duplicate, activate or \"Nicht mehr aktiv\", delete).\n- Delete always asks for confirmation and shows an undo toast that also restores the active state. Duplicate gets fresh ids and the suffix \" (Kopie)\".\n\n**Editor (new and edit)**\n- Name and an auto-growing description field. For new plans there is an \"Als aktiven Plan setzen\" switch, on by default when no plan is active.\n- Day cards with an inline name field and a per-day menu: rename, sort exercises (up/down mode), move day up/down, duplicate day, delete day (confirm plus undo).\n- Tapping an exercise row opens a sheet: steppers for sets, reps from/to (kept in sync) and rest, plus preset chips for reps and rest, a note field, and buttons for up/down, replace (single-select picker) and remove (with undo).\n- \"Übung hinzufügen\" uses `pickExercises` with defaults based on your goal. \"Trainingstag hinzufügen\" adds a day.\n- Unsaved-changes guard (\"Änderungen verwerfen?\") on back and on `beforeunload`. An unsaved draft is kept in memory across route changes and offered for restore, with a \"Verwerfen\" option.\n- Save checks for empty plans and empty days and asks before saving empty days. Every save shows a toast, and store objects are never changed directly (`deepClone` then save).\n\n**Generator (offline, rule-based)**\n- Five questions (goal, days, experience, equipment, time). Profile values are pre-filled. Tapping an answer moves on automatically. For Zuhause and Körpergewicht there is an extra pull-up-bar switch.\n- Splits:\n  - 2–3 days: full body.\n  - 4 days: upper/lower.\n  - 5 days: upper/lower plus push/pull/legs.\n  - 6 days: push/pull/legs twice.\n  - Bodyweight-only at 5–6 days: upper/lower plus full body.\n- Exercise pools per equipment with fallback chains, so only matching equipment is chosen. The bar requirement is respected.\n- Rep ranges and rest depend on goal and exercise role. Set counts depend on experience.\n- Session length is fitted to the chosen time, and big muscles are balanced to about 10–20 sets per week.\n- The description now states the real estimated session length. If sessions come out much shorter than the chosen time, a note explains why.\n- Preview: editable name, stats, suggested weekdays, an \"Andere Übungen\" button for a different selection, day cards, volume chart, progression text, an activate switch, and a hint linking to Claude-Trainer.\n- Saved plans get source 'assistent', a goal, progression and notes.\n\nI checked 4,500 generator combinations automatically: no duplicate exercises, no wrong equipment, valid sets and reps, and no day over its time budget.",
+  "foundation_requests": [
+   "ui.js header(): add an option for a text action button, e.g. 'Sichern'. I currently pass a custom button element through actions.",
+   "ui.js toast(): add an option to close a toast automatically on route change. I keep the returned dismiss functions and call them in cleanup so undo toasts from the editor or generator don't show up on the next page.",
+   "ui.js listRow / .list-row: add a wrap or multiline option. Long titles get cut off; I wrote my own rows (pl-planrow, pl-toggle-row) for that.",
+   "ui.js stepper(): add a way to put the unit under or next to the value without it pressing against the + button (rest stepper with 'Sek.').",
+   "Exercise catalogue: bodyweight-only plans are missing exercises for shoulders (pike push-ups, handstand holds), hamstrings (Nordic curls, single-leg bridge), rear delts, a bodyweight calf raise, and a home dumbbell calf raise. I use wadenheben_stehend and bulgarian_split as stand-ins.",
+   "Data model: timed exercises (plank etc.) have no seconds field. The seed and my generator store seconds in repsMin/repsMax with the note 'Sekunden halten'. The seed plank even uses reps 1–1. Please define a field such as targetSec or durationSec for timed exercises, and have training.js show it as time.",
+   "plan-utils sanitizePlan(): please document that day.focus is kept, and add optional fields such as plan.meta or generator inputs, so a plan could later be regenerated with the same answers."
+  ],
+  "known_issues": [
+   "Bodyweight-only plans are low on shoulder and hamstring volume (in the worst cases about 2.5–3 sets per week) because the catalogue has hardly any such bodyweight exercises.",
+   "With 5–6 days, or with bodyweight only, sessions often come out shorter than the chosen 75–90 minutes (about 50–55 min) because of the 10–20 sets volume cap. The description and notes say so honestly, but the preview does not offer a way to fill the time anyway.",
+   "Timed exercises (plank, hanging leg raise and similar) store seconds in the reps field. The note 'Sekunden halten' is set, but the rep steppers in the editor still say 'Wiederholungen'.",
+   "Reordering exercises and days in the editor uses up/down buttons (sort mode, sheet tools, day menu), not drag and drop.",
+   "The editor draft is kept in memory only. It survives route changes but not a page reload; for reloads there is only the beforeunload warning.",
+   "The 'Andere Übungen' button only shuffles exercises within the same slot pool. With limited equipment (home or bodyweight) the result is sometimes identical, and a toast says so.",
+   "coach.js is loaded dynamically. If it fails to load, an error box with a back link appears instead.",
+   "plans.css uses color-mix() for coloured dots and the selected answer state, which needs iOS 16.2 or newer. Older iOS falls back to no tint.",
+   "When several actions happen quickly, toasts stack (e.g. 'Kein aktiver Plan mehr' over the activation toast). That is the foundation toast behaviour, not a layout bug.",
+   "After deleting the active plan, no other plan becomes active automatically. The overview then shows a hint telling you to pick one."
+  ],
+  "flows_tested": [
+   "Overview with demo data, light and dark: hero card, active-plan card with next day and Starten button, list of other plans, create tiles",
+   "Overview empty (demo data loaded, then all plans removed): empty state and create tiles",
+   "Overview with many generated plans (dark), including source icons and wrapping",
+   "Overview + button action sheet (Claude-Trainer / Plan-Assistent / Eigener Plan)",
+   "#/plans/coach routes to coach.js and #/plans/generator to plan-generator.js, both load without console errors",
+   "Detail light and dark: badges, stat tiles, day cards with next day highlighted, progression and notes, volume chart, actions list",
+   "Starten on a day: navigates to #/training/workout, and activeWorkout has the plan, the day id and 5 exercises (real training.js)",
+   "Detail menu: duplicate, then the copy shows in the overview with ' (Kopie)' and fresh ids",
+   "Activate via the tinted button, then 'Nicht mehr aktiv' via the menu, then activate again via the menu: activePlanId correct each time",
+   "Delete the active plan: Abbrechen in the confirm changes nothing, Löschen removes it and clears active, Rückgängig restores the plan and its active state, deleting again works",
+   "Editor (edit): change name and description, edit sets/reps/rest/note in the exercise sheet, sort exercises, add an exercise via the picker, duplicate and delete a day with undo, unsaved-changes guard (Abbrechen, then save), saved plan checked in the store",
+   "Editor dark mode, including the exercise sheet with steppers, chips and buttons",
+   "New plan: add days and exercises, leave the page, the draft is restored, Verwerfen works, save with activate switch, empty-plan and empty-day checks",
+   "Generator wizard light: all 5 steps, auto-advance, step back with the answer kept, home equipment with the pull-up-bar switch, preview, 'Andere Übungen', rename, save as active, then detail page",
+   "Generator dark mode, 8 combinations across 2/3/4/5/6 days × studio/zuhause/koerpergewicht with different goals and times: all saved, no console errors",
+   "Automatic generator check of 4,500 combinations (equipment × days × goal × experience × time × bar × seed): 0 issues (equipment, duplicates, params, time budget), volume ranges checked",
+   "Generator description now shows the real estimated duration, plus a note when sessions are clearly shorter (checked for 6/90, 5/75, 2/90 bodyweight, 3/60, 4/45, 3/30)",
+   "node --check on plans.js and plan-generator.js passes"
+  ]
+ }
+}

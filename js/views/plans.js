@@ -12,14 +12,14 @@ import {
   actionSheet, toast, stepper, toggle, unlockAudio,
 } from '../ui.js';
 import { store } from '../store.js';
-import { getActivePlan, setActivePlan, plansSorted, nextPlanDay, savePlan, formatSetsReps } from '../plan-utils.js';
+import { getActivePlan, setActivePlan, plansSorted, nextPlanDay, savePlan } from '../plan-utils.js';
 import { getExercise, MUSCLES, MUSCLE_COLORS, EQUIPMENT } from '../data/exercises.js';
 import { pickExercises } from '../exercise-picker.js';
 import { workoutsSorted } from '../history.js';
 import { deepClone, uid, formatDuration, formatRelativeDay } from '../util.js';
 import * as generator from './plan-generator.js';
 import {
-  xicon, restText, exerciseMeta, estimateDayMinutes, roundMinutes, planDuration, planCounts, plural,
+  xicon, exerciseMeta, planDuration, planCounts, plural,
   sourceInfo, volumeBars, dayCard, defaultExerciseParams,
 } from './plan-generator.js';
 
@@ -693,7 +693,7 @@ function renderEditor(root, ctx, id) {
       h('label.field', h('span.field-label', 'Name'), nameInput),
       h('label.field', h('span.field-label', 'Beschreibung'), descInput)),
     !id ? h('div.list-group.mt-16',
-      h('label.list-row',
+      h('label.list-row.pl-toggle-row',
         h('span.list-row-icon', { style: '--icon-bg:var(--accent)' }, icon('dumbbell', { size: 18, stroke: 2.4 })),
         h('span.list-row-main',
           h('span.list-row-title', 'Als aktiven Plan setzen'),

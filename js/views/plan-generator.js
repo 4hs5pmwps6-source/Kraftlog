@@ -194,45 +194,45 @@ const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const S = (p, role, prio, v = 0) => ({ p, role, prio, v });
 
 const TEMPLATES = {
-  gkA: { name: 'Ganzkörper A', focus: 'Kniebeuge · Bankdrücken · Rudern', slots: [
+  gkA: { name: 'Ganzkörper A', slots: [
     S('squat', 'main', 1), S('hpush', 'main', 1), S('hpull', 'second', 2), S('rdl', 'second', 3), S('vpush', 'second', 4),
     S('lat_raise', 'small', 5), S('biceps', 'acc', 6), S('triceps', 'acc', 6), S('calves', 'small', 7), S('core', 'small', 7)] },
-  gkB: { name: 'Ganzkörper B', focus: 'Kreuzheben · Schrägbank · Latzug', slots: [
+  gkB: { name: 'Ganzkörper B', slots: [
     S('deadlift', 'main', 1), S('hpush2', 'second', 1), S('vpull', 'second', 2), S('lunge', 'second', 3), S('rear_delt', 'small', 5),
     S('triceps', 'acc', 5, 1), S('biceps', 'acc', 6, 1), S('core', 'small', 6, 1), S('ham_iso', 'acc', 7)] },
-  gkC: { name: 'Ganzkörper C', focus: 'Beine · Brust · Rücken · Arme', slots: [
+  gkC: { name: 'Ganzkörper C', slots: [
     S('squat2', 'main', 1), S('hpush', 'second', 1, 1), S('hpull2', 'second', 2, 1), S('glute', 'second', 3), S('vpush', 'second', 4, 1),
     S('ham_iso', 'acc', 5), S('lat_raise', 'small', 5, 1), S('biceps', 'acc', 6, 2), S('triceps', 'acc', 6, 2), S('calves', 'small', 7, 1)] },
 
-  okA: { name: 'Oberkörper A', focus: 'Brust · Rücken · Schultern · Arme', slots: [
+  okA: { name: 'Oberkörper A', slots: [
     S('hpush', 'main', 1), S('hpull', 'main', 1), S('vpush', 'second', 2), S('vpull2', 'second', 2),
     S('biceps', 'acc', 3), S('triceps', 'acc', 3), S('lat_raise', 'small', 4), S('rear_delt', 'small', 5), S('core', 'small', 6)] },
-  ukA: { name: 'Unterkörper A', focus: 'Beine · Po · Waden · Core', slots: [
+  ukA: { name: 'Unterkörper A', slots: [
     S('squat', 'main', 1), S('rdl', 'second', 1), S('legpress', 'second', 2), S('ham_iso', 'acc', 3),
     S('calves', 'small', 4), S('core', 'small', 4), S('quad_iso', 'acc', 5)] },
-  okB: { name: 'Oberkörper B', focus: 'Brust · Rücken · Schultern · Arme', slots: [
+  okB: { name: 'Oberkörper B', slots: [
     S('hpush2', 'main', 1), S('vpull', 'main', 1), S('chest_iso', 'acc', 2), S('lat_raise', 'small', 3, 1),
     S('biceps', 'acc', 3, 1), S('triceps', 'acc', 3, 1), S('hpull2', 'second', 4), S('rear_delt', 'small', 5, 1), S('core', 'small', 6, 1)] },
-  ukB: { name: 'Unterkörper B', focus: 'Beine · Po · Waden · Core', slots: [
+  ukB: { name: 'Unterkörper B', slots: [
     S('deadlift', 'main', 1), S('lunge', 'second', 2), S('glute', 'second', 3), S('quad_iso', 'acc', 3),
     S('ham_iso', 'acc', 4, 1), S('calves', 'small', 4, 1), S('core', 'small', 5, 1)] },
 
-  pushA: { name: 'Push A', focus: 'Brust · Schultern · Trizeps', slots: [
+  pushA: { name: 'Push A', slots: [
     S('hpush', 'main', 1), S('hpush2', 'second', 2), S('chest_iso', 'acc', 3), S('lat_raise', 'small', 3),
     S('triceps', 'acc', 3), S('triceps', 'acc', 4, 1), S('vpush', 'second', 6), S('core', 'small', 6)] },
-  pullA: { name: 'Pull A', focus: 'Rücken · hintere Schulter · Bizeps', slots: [
+  pullA: { name: 'Pull A', slots: [
     S('vpull', 'main', 1), S('hpull', 'main', 1), S('rear_delt', 'small', 3), S('biceps', 'acc', 3),
     S('biceps', 'acc', 4, 1), S('core', 'small', 5, 1), S('hpull2', 'second', 6)] },
-  beineA: { name: 'Beine A', focus: 'Beine · Po · Waden · Core', slots: [
+  beineA: { name: 'Beine A', slots: [
     S('squat', 'main', 1), S('rdl', 'second', 1), S('legpress', 'second', 2), S('ham_iso', 'acc', 3),
     S('calves', 'small', 4), S('core', 'small', 4), S('quad_iso', 'acc', 5)] },
-  pushB: { name: 'Push B', focus: 'Schultern · Brust · Trizeps', slots: [
+  pushB: { name: 'Push B', slots: [
     S('vpush', 'main', 1), S('hpush', 'second', 2, 1), S('lat_raise', 'small', 3, 1), S('chest_iso', 'acc', 3, 1),
     S('triceps', 'acc', 4, 1), S('hpush2', 'second', 5, 1), S('triceps', 'acc', 6, 2)] },
-  pullB: { name: 'Pull B', focus: 'Rücken · hintere Schulter · Bizeps', slots: [
+  pullB: { name: 'Pull B', slots: [
     S('hpull', 'main', 1, 1), S('vpull2', 'second', 1, 1), S('biceps', 'acc', 3, 2), S('core', 'small', 4, 2),
     S('rear_delt', 'small', 5, 1), S('biceps', 'acc', 6, 3), S('hpull2', 'second', 7, 1), S('pullover', 'acc', 7)] },
-  beineB: { name: 'Beine B', focus: 'Beine · Po · Waden · Core', slots: [
+  beineB: { name: 'Beine B', slots: [
     S('deadlift', 'main', 1), S('squat2', 'second', 2), S('lunge', 'second', 3), S('quad_iso', 'acc', 4),
     S('ham_iso', 'acc', 4, 1), S('calves', 'small', 5, 1), S('core', 'small', 5, 1)] },
 };
@@ -478,7 +478,7 @@ function buildDay(key, c0, rename) {
   }
   chosen.sort((a, b) => a.slot.i - b.slot.i);
   fitToTime(chosen, c);
-  return { name: rename || tpl.name, focus: tpl.focus, items: chosen };
+  return { name: rename || tpl.name, items: chosen };
 }
 
 /**
@@ -544,12 +544,27 @@ function notesText(c) {
   return out.join('\n');
 }
 
+const FOCUS_LABEL = {
+  brust: 'Brust', ruecken: 'Rücken', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', unterarme: 'Unterarme',
+  quadrizeps: 'Beine', beinbeuger: 'Beine', gesaess: 'Po', waden: 'Waden', bauch: 'Core', nacken: 'Nacken',
+};
+
+/** „Beine · Brust · Rücken · Schultern“ – Hauptmuskeln in Reihenfolge der Übungen. */
+function focusText(items) {
+  const out = [];
+  for (const x of items) {
+    const label = FOCUS_LABEL[getExercise(x.exerciseId).muscle];
+    if (label && !out.includes(label)) out.push(label);
+  }
+  return out.slice(0, 4).join(' · ');
+}
+
 function buildDays(split, c) {
   const days = split.days.map(([key, rename]) => buildDay(key, c, rename));
   balanceVolume(days);
   return days.map((d) => ({
     name: d.name,
-    focus: d.focus,
+    focus: focusText(d.items),
     exercises: d.items.map((x) => ({ exerciseId: x.exerciseId, sets: x.sets, repsMin: x.repsMin, repsMax: x.repsMax, restSec: x.restSec, note: x.note })),
   }));
 }
@@ -570,14 +585,24 @@ export function generatePlan(o = {}) {
   };
   const bwSplit = c.equipment === 'koerpergewicht' ? BW_SPLITS[c.days] : null;
   const split = bwSplit || SPLITS[c.days];
+  const days = buildDays(split, c);
+  // Ehrliche Dauer: was der Plan tatsächlich braucht, nicht nur das gewählte Zeitfenster.
+  const est = planDuration({ days }) || c.minutes;
+  const minutes = Math.min(est, c.minutes);
+  let notes = notesText(c);
+  if (est <= c.minutes - 15) {
+    notes += `\nDeine Einheiten sind mit ca. ${est} Min. kürzer als die gewählten ${c.minutes} Minuten – ` + (c.days >= 4
+      ? `bei ${c.days} Trainingstagen pro Woche reicht dieses Volumen völlig. Mehr Sätze würden vor allem deine Erholung erschweren.`
+      : 'mehr Übungen würden sich hier nur wiederholen. Nutze die übrige Zeit gern für Mobilität oder lockeres Ausdauertraining.');
+  }
   return {
     name: `${split.name} · ${GOAL_INFO[c.goal].short}`,
-    description: `${c.days} Trainings pro Woche à ca. ${c.minutes} Min. · ${EQ_INFO[c.equipment].label}. ${bwSplit ? BW_BLURB : SPLIT_BLURB[c.days]}`,
+    description: `${c.days} Trainings pro Woche à ca. ${minutes} Min. · ${EQ_INFO[c.equipment].label}. ${bwSplit ? BW_BLURB : SPLIT_BLURB[c.days]}`,
     source: 'assistent',
     goal: c.goal,
     progression: progressionText(c),
-    notes: notesText(c),
-    days: buildDays(split, c),
+    notes,
+    days,
   };
 }
 
@@ -611,6 +636,7 @@ export function render(root, ctx) {
   };
   let advanceTimer = null;
   let disposed = false;
+  let variantToast = null;
 
   const optionsFor = (key) => {
     switch (key) {
@@ -687,10 +713,10 @@ export function render(root, ctx) {
 
     const extra = s.key === 'equipment' && st.equipment && st.equipment !== 'studio'
       ? h('div.list-group.pl-wiz-extra',
-          h('label.list-row',
+          h('label.list-row.pl-toggle-row',
             h('span.list-row-icon', { style: '--icon-bg:#34c759' }, xicon('arrowUp', { size: 18, stroke: 2.4 })),
             h('span.list-row-main',
-              h('span.list-row-title', 'Ich habe eine Klimmzugstange'),
+              h('span.list-row-title', 'Klimmzugstange vorhanden'),
               h('span.list-row-subtitle', 'Dann kommen Klimmzüge in deinen Plan')),
             toggle({ checked: st.bar, label: 'Klimmzugstange vorhanden', onchange: (v) => { st.bar = v; } })))
       : null;
@@ -714,11 +740,14 @@ export function render(root, ctx) {
   function previewView(dir) {
     const plan = st.plan;
     const counts = planCounts(plan);
-    const nameInput = h('input.pl-prev-name', {
-      type: 'text', value: st.name, maxlength: 80, 'aria-label': 'Name des Plans', enterkeyhint: 'done',
-      oninput: (e) => { st.name = e.target.value; },
-      onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+    const nameInput = h('textarea.pl-prev-name', {
+      rows: 1, maxlength: 80, 'aria-label': 'Name des Plans', enterkeyhint: 'done', spellcheck: 'false',
+      oninput: (e) => { e.target.value = e.target.value.replace(/\n/g, ' '); st.name = e.target.value; fitName(); },
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
     });
+    nameInput.value = st.name;
+    const fitName = () => { nameInput.style.height = 'auto'; nameInput.style.height = `${nameInput.scrollHeight}px`; };
+    requestAnimationFrame(fitName);
     const week = WEEK_PATTERN[st.days];
     return [
       h('div.pl-wiz-top',
@@ -742,7 +771,8 @@ export function render(root, ctx) {
               st.seed++;
               st.plan = generatePlan(st);
               draw(null);
-              toast('Neue Übungsvariante erstellt');
+              if (variantToast) variantToast();
+              variantToast = toast('Neue Übungsvariante erstellt');
             },
           }, icon('repeat', { size: 16 }), 'Andere Übungen'),
           h('span.caption.mt-0', 'Grundübungen bleiben, der Rest wechselt.')),
@@ -756,7 +786,7 @@ export function render(root, ctx) {
             ...plan.notes.split('\n').map((l) => h('p.pl-note-line', l)))),
 
         h('div.list-group.mt-24',
-          h('label.list-row',
+          h('label.list-row.pl-toggle-row',
             h('span.list-row-icon', { style: '--icon-bg:var(--accent)' }, icon('dumbbell', { size: 18, stroke: 2.4 })),
             h('span.list-row-main',
               h('span.list-row-title', 'Als aktiven Plan setzen'),
@@ -796,5 +826,5 @@ export function render(root, ctx) {
   }
 
   draw(null);
-  return () => { disposed = true; clearTimeout(advanceTimer); };
+  return () => { disposed = true; clearTimeout(advanceTimer); if (variantToast) variantToast(); };
 }

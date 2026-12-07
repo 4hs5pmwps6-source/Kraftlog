@@ -67,6 +67,14 @@ h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
 .unote{background:var(--card);border-radius:16px;padding:12px 16px;margin-top:10px;font-size:15px;color:var(--ink2)}
 .unote b{color:var(--ink)}
 .unote a{color:var(--accent);font-weight:600}
+.refresh{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:16px;padding:14px 18px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:600 17px/1.2 -apple-system,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s,opacity .2s}
+.refresh[hidden]{display:none}
+.refresh:active{transform:scale(.97)}
+.refresh:disabled{opacity:.45;cursor:default;transform:none}
+.refresh.busy svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rhint{margin:8px 2px 0;font-size:13px;color:var(--ink2);min-height:1em;text-align:center}
+.rhint:empty{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -74,7 +82,7 @@ h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
 <div class="wrap">
   <div class="brand"><div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></div>KraftLog</div>
   <h1>Ihre App wird gebaut</h1>
-  <p class="sub">Diese Seite aktualisiert sich von selbst.</p>
+  <p class="sub">Tippen Sie auf „Jetzt aktualisieren“, um sofort den neuesten Stand zu sehen.</p>
 
   <section class="hero" aria-live="polite">
     <div class="pct"><span id="pct">–</span><small>%</small></div>
@@ -85,6 +93,11 @@ h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
     </div>
     <div class="now"><div class="pulse" id="pulse"></div><div><b id="cur">–</b><span id="upd"></span></div></div>
     <div class="warn" id="warn" hidden></div>
+    <button class="refresh" id="refresh" type="button" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      <span id="refresh-label">Jetzt aktualisieren</span>
+    </button>
+    <p class="rhint" id="rhint"></p>
   </section>
 
   <h2>Schritte</h2>
@@ -104,7 +117,7 @@ h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
 
   <h2>Verlauf</h2>
   <div class="log" id="log"><p><span>Noch keine Einträge.</span></p></div>
-  <p class="note">Der Fortschritt wird bei jedem Zwischenstand (etwa alle 5 Minuten) aktualisiert.</p>
+  <p class="note">Bei jedem fertigen Schritt trägt Claude den Stand automatisch ein. Mit „Jetzt aktualisieren“ holen Sie ihn jederzeit sofort – Claude antwortet dann zusätzlich kurz im Kommentarbereich.</p>
 </div>
 <script>
 {
@@ -164,6 +177,56 @@ h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
 
   setInterval(() => { if (last && last.updatedAt) $('upd').textContent = ' · ' + ago(String(last.updatedAt)); }, 30000);
 
+  // „Jetzt aktualisieren“: schickt Claude eine kurze Bitte (Kommentar an Claude), Claude trägt dann den Stand ein.
+  let waitingSince = null, cooldown = null;
+  function hint(t) { $('rhint').textContent = t || ''; }
+  function setBusy(on) { $('refresh').classList.toggle('busy', on); $('refresh-label').textContent = on ? 'Angefragt …' : 'Jetzt aktualisieren'; }
+  function onStatus(s) {
+    if (waitingSince && s && s.updatedAt && Date.parse(String(s.updatedAt)) > waitingSince) {
+      waitingSince = null; setBusy(false); hint('Aktualisiert ✓');
+      setTimeout(() => { if (!waitingSince) hint(''); }, 6000);
+    }
+  }
+  (async () => {
+    for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++) await new Promise((r) => setTimeout(r, 100));
+    const comments = window.claude && window.claude.use ? await window.claude.use('comments') : null;
+    const btn = $('refresh');
+    if (!comments || typeof comments.sendToClaude !== 'function') {
+      btn.hidden = true;
+      hint('Aktualisieren per Button ist in dieser Ansicht nicht verfügbar – bitte die Seite in claude.ai öffnen.');
+      return;
+    }
+    const check = async () => {
+      let st = 'off';
+      try { st = await comments.canSendToClaude(); } catch (e) { st = 'off'; }
+      if (st === 'available') { if (!cooldown && !waitingSince) { btn.disabled = false; } if (!waitingSince) hint(''); }
+      else { btn.disabled = true; if (!waitingSince) hint(st === 'no_session' ? 'Claude ist gerade nicht erreichbar – bitte später erneut versuchen.' : 'Aktualisieren ist in dieser Ansicht nicht möglich.'); }
+    };
+    await check();
+    setInterval(check, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true; setBusy(true); hint('');
+      const started = Date.now();
+      try {
+        const anchor = await comments.anchorFor(btn);
+        await comments.sendToClaude({ anchor, text: 'Bitte den Fortschritt jetzt aktualisieren.' });
+        waitingSince = started - 5000;
+        hint('Anfrage gesendet. Der neue Stand erscheint gleich hier – ist Claude gerade mitten in einem Arbeitsschritt, kann es ein paar Minuten dauern.');
+        setTimeout(() => { if (waitingSince) { waitingSince = null; setBusy(false); hint('Claude ist noch beschäftigt – der Stand kommt, sobald der aktuelle Schritt fertig ist.'); } }, 10 * 60000);
+      } catch (e) {
+        setBusy(false);
+        const code = e && e.code;
+        hint(code === 'consent_required' ? 'Bitte erlauben Sie der Seite einmalig, Claude in Ihrem Namen zu schreiben, und tippen Sie dann erneut.'
+          : code === 'rate_limited' ? 'Bitte kurz warten und dann erneut tippen.'
+          : code === 'claude_unavailable' ? 'Claude ist gerade nicht erreichbar – bitte später erneut versuchen.'
+          : 'Das hat nicht geklappt – bitte später erneut versuchen.');
+      }
+      cooldown = setTimeout(() => { cooldown = null; check(); }, 45000);
+    });
+  })();
+
   (async () => {
     for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++) await new Promise((r) => setTimeout(r, 100));
     const db = window.claude && window.claude.use ? await window.claude.use('db') : null;
@@ -171,7 +234,7 @@ h2{font-size:20px;letter-spacing:-.012em;margin:28px 4px 10px}
     let timer = setTimeout(() => { $('warn').hidden = false; $('warn').textContent = 'Der Fortschritt ist gerade nicht erreichbar – die Anzeige ist evtl. nicht aktuell.'; }, 10000);
     db.doc('build/status').onSnapshot((snap) => {
       if (!snap.metadata.fromCache) { clearTimeout(timer); $('warn').hidden = true; }
-      if (snap.exists) render(snap.data()); else $('eta').textContent = 'Noch keine Daten.';
+      if (snap.exists) { const d = snap.data(); render(d); onStatus(d); } else $('eta').textContent = 'Noch keine Daten.';
     }, () => { clearTimeout(timer); $('warn').hidden = false; $('warn').textContent = 'Live-Aktualisierung unterbrochen. Seite später neu öffnen.'; });
   })();
 }

@@ -1,0 +1,80 @@
+{
+ "prev": {
+  "0": "done",
+  "1": "done",
+  "2": "done",
+  "3": "active",
+  "4": "active",
+  "5": "active",
+  "6": "active",
+  "7": "todo",
+  "8": "todo",
+  "9": "todo",
+  "10": "todo",
+  "11": "todo",
+  "12": "todo"
+ },
+ "log": [
+  {
+   "t": "2026-12-07T11:45:00Z",
+   "text": "Grundgerüst fertig, Bau der Bereiche gestartet"
+  },
+  {
+   "t": "2026-12-07T12:05:00Z",
+   "text": "GitHub-Repository verbunden, erste Sicherung hochgeladen"
+  },
+  {
+   "t": "2026-12-07T12:09:00Z",
+   "text": "Live-Fortschrittsseite eingerichtet"
+  },
+  {
+   "t": "2026-12-07T12:12:00Z",
+   "text": "Anzeige zum Token-Verbrauch ergänzt"
+  },
+  {
+   "t": "2026-12-07T12:13:00Z",
+   "text": "Pläne-Bereich fertig geschrieben, Tests laufen; Zwischenstand gesichert"
+  },
+  {
+   "t": "2026-12-07T12:22:40Z",
+   "text": "Training & Pausentimer: fertig"
+  },
+  {
+   "t": "2026-12-07T12:22:40Z",
+   "text": "Pläne & Plan-Assistent: fertig"
+  },
+  {
+   "t": "2026-12-07T12:22:40Z",
+   "text": "Claude-Trainer: gestartet"
+  },
+  {
+   "t": "2026-12-07T12:22:40Z",
+   "text": "Ernährung & Kalorien: gestartet"
+  },
+  {
+   "t": "2026-12-07T12:23:23Z",
+   "text": "Restliche 4 Bereiche laufen jetzt gleichzeitig (schneller)"
+  },
+  {
+   "t": "2026-12-07T12:23:23Z",
+   "text": "Statistik & Diagramme: gestartet"
+  },
+  {
+   "t": "2026-12-07T12:23:23Z",
+   "text": "Profil & Einrichtung: gestartet"
+  }
+ ],
+ "force": {},
+ "notes": {},
+ "parallel": 4,
+ "dead": [
+  "a76a29d54a13903df",
+  "ac459875daf4dea09"
+ ],
+ "started": {
+  "3": 1796646160.4634376,
+  "4": 1796646160.4634376,
+  "5": 1796646203.6311433,
+  "6": 1796646203.6311433
+ }
+}
