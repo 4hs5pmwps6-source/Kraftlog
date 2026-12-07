@@ -886,11 +886,53 @@ await step('Sicherung importieren (vom Willkommen-Bildschirm) → Daten sind zur
   });
   await page.getByText('Max').first().waitFor();
   await shot('after-import-profile');
+  // Beschädigte Sicherung direkt am Store: wird abgelehnt, bevor etwas gelöscht wird (kein halber Import)
+  const bad = await db(async (store) => {
+    let err = null;
+    try { await store.importAll({ app: 'KraftLog', collections: { workouts: [], plans: { kaputt: true } }, meta: {} }); } catch (e) { err = e.message; }
+    await store.flush();
+    return { err, workouts: store.all('workouts').length, plans: store.all('plans').length, onboarded: store.getMeta('onboarded') };
+  });
+  assert.ok(bad.err, 'beschädigte Sicherung muss abgelehnt werden');
+  assert.deepEqual([bad.workouts, bad.plans, bad.onboarded], [1, 1, true], 'beschädigte Sicherung hat Daten gelöscht');
   // Verlauf ist wieder da
   await tab('training').click();
   await page.locator('.tr-hero .tr-hero-title').waitFor();
   // nächster Tag nach dem abgeschlossenen „Oberkörper A“
   assert.equal((await page.locator('.tr-hero .tr-hero-title').textContent()).trim(), 'Unterkörper A');
+});
+
+await step('Speichern übersteht eine verlorene IndexedDB-Verbindung (iOS)', async () => {
+  const r = await page.evaluate(async () => {
+    const { store } = await import('/js/store.js');
+    const orig = IDBDatabase.prototype.transaction;
+    let thrown = 0;
+    // Safari schließt die Verbindung im Hintergrund: der nächste Schreibversuch scheitert mit InvalidStateError
+    IDBDatabase.prototype.transaction = function (...a) {
+      if (a[1] === 'readwrite' && !thrown) { thrown++; throw new DOMException('The database connection is closing.', 'InvalidStateError'); }
+      return orig.apply(this, a);
+    };
+    try {
+      store.setMeta('e2eProbe', { v: 1 });
+      store.setMeta('e2eProbe', { v: 42 });
+      await store.flush();
+    } finally { IDBDatabase.prototype.transaction = orig; }
+    const fromDisk = await new Promise((res, rej) => {
+      const rq = indexedDB.open('kraftlog');
+      rq.onsuccess = () => {
+        const d = rq.result;
+        const g = d.transaction('meta').objectStore('meta').get('e2eProbe');
+        g.onsuccess = () => { res(g.result ? g.result.value : null); d.close(); };
+        g.onerror = () => rej(g.error);
+      };
+      rq.onerror = () => rej(rq.error);
+    });
+    store.setMeta('e2eProbe', null);
+    await store.flush();
+    return { thrown, fromDisk };
+  });
+  assert.equal(r.thrown, 1);
+  assert.deepEqual(r.fromDisk, { v: 42 }, 'Wert nach Verbindungsverlust nicht (oder veraltet) gespeichert');
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -151,9 +151,20 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         const nw = reg.installing;
         nw && nw.addEventListener('statechange', () => {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            toast('Neue Version verfügbar', { global: true, action: { label: 'Neu laden', onclick: () => location.reload() } });
+            toast('Neue Version verfügbar', {
+              global: true,
+              action: { label: 'Neu laden', onclick: () => { store.flush().finally(() => location.reload()); } },
+            });
           }
         });
+      });
+      // Als Home-Bildschirm-App bleibt KraftLog oft tagelang im Speicher, ohne neu zu laden – dann sucht iOS nie
+      // nach Updates. Beim Zurückkehren in die App daher (höchstens stündlich) selbst nachsehen.
+      let lastCheck = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || !navigator.onLine || Date.now() - lastCheck < 3600_000) return;
+        lastCheck = Date.now();
+        reg.update().catch(() => { /* offline o. Ä. – beim nächsten Mal */ });
       });
     }).catch((err) => console.warn('SW-Registrierung fehlgeschlagen', err));
   });

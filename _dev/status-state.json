@@ -8,8 +8,8 @@
   "5": "done",
   "6": "done",
   "7": "done",
-  "8": "active",
-  "9": "todo",
+  "8": "done",
+  "9": "active",
   "10": "todo",
   "11": "todo",
   "12": "todo"
@@ -94,6 +94,18 @@
   {
    "t": "2026-12-07T13:48:13Z",
    "text": "Fehlerprüfung: gestartet"
+  },
+  {
+   "t": "2026-12-07T13:48:21Z",
+   "text": "Gesamttest bestanden (komplette Nutzerreise, hell & dunkel) – 16 Verbesserungen eingebaut"
+  },
+  {
+   "t": "2026-12-07T14:04:55Z",
+   "text": "Fehlerprüfung: fertig"
+  },
+  {
+   "t": "2026-12-07T14:04:55Z",
+   "text": "Sicherheitsprüfung: gestartet"
   }
  ],
  "force": {},
@@ -109,6 +121,7 @@
   "5": 1796646203.6311433,
   "6": 1796646203.6311433,
   "7": 1796648242.1847024,
-  "8": 1796651293.0263114
+  "8": 1796651293.0263114,
+  "9": 1796652295.883307
  }
 }

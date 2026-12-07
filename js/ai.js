@@ -86,6 +86,9 @@ export async function callClaude({ system, messages, tools, schema, effort = 'me
   if (res.stop_reason === 'refusal') {
     throw new AiError('Claude hat diese Anfrage abgelehnt. Bitte formuliere sie etwas anders.', { kind: 'refusal' });
   }
+  if (res.stop_reason === 'model_context_window_exceeded') {
+    throw new AiError('Das Gespräch ist zu lang geworden. Bitte beginne ein neues Gespräch.', { kind: 'truncated' });
+  }
   if (res.stop_reason === 'max_tokens') {
     throw new AiError('Die Antwort war zu lang und wurde abgeschnitten. Bitte versuche es mit einer kürzeren oder einfacheren Anfrage.', { kind: 'truncated' });
   }
@@ -130,6 +133,11 @@ function toAiError(err, sdk) {
   // Abbruch der Verbindung beim Lesen des Streams (iOS: „Load failed“, z. B. App im Hintergrund / Funkloch).
   if (/load failed|networkerror|network error|failed to fetch|network connection was lost|internet connection appears/i.test(err?.message || '')) {
     return new AiError(OFFLINE_MSG, { kind: 'offline', cause: err });
+  }
+  // Sonstige SDK-Fehler (z. B. unvollständiger Stream, nicht lesbares Werkzeug-JSON): englische Meldung nicht zeigen.
+  if (is('AnthropicError')) {
+    console.warn('[ai]', err);
+    return new AiError('Die Antwort von Claude kam unvollständig an. Bitte erneut versuchen.', { kind: 'unknown', cause: err });
   }
   return new AiError(err?.message || 'Unbekannter Fehler', { kind: 'unknown', cause: err });
 }

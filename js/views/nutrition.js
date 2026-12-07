@@ -1373,7 +1373,7 @@ function openClaudeSheet({ meal, date, text = '', onAdded } = {}) {
         messages: [{ role: 'user', content: `Mahlzeit: ${desc}` }],
         schema: AI_SCHEMA,
         effort: 'low',
-        maxTokens: 4000,
+        maxTokens: 8000, // Denkphase (immer adaptiv) + JSON – 4000 konnte bei langen Mahlzeiten abschneiden
         signal: ac.signal,
       });
       if (closed) return;

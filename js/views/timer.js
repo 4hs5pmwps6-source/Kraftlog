@@ -78,15 +78,17 @@ function finish(overdueMs) {
   emit('done', { late, label });
 }
 
+let wakePending = false;
 async function requestWakeLock() {
   // Bildschirm während der Pause anlassen, damit der Ton am Ende kommt (iOS 16.4+).
+  if (!('wakeLock' in navigator) || wakeLock || wakePending || document.visibilityState !== 'visible') return;
+  wakePending = true; // zwei schnelle Starts dürfen keine zweite, nie freigegebene Sperre anfordern
   try {
-    if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
     const lock = await navigator.wakeLock.request('screen');
     if (!raw()) { lock.release().catch(() => {}); return; }
     wakeLock = lock;
     lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
-  } catch { wakeLock = null; }
+  } catch { wakeLock = null; } finally { wakePending = false; }
 }
 
 function releaseWakeLock() {
