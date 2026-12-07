@@ -24,7 +24,7 @@ import {
   h, icon, mount, header, section, navigate, sheet, confirmDialog, actionSheet, toast, segmented, toggle,
 } from '../ui.js';
 import { store } from '../store.js';
-import { hasApiKey, callClaude, AiError } from '../ai.js';
+import { hasApiKey, callClaude, AiError, logAiError } from '../ai.js';
 import { getActivePlan, savePlan, formatSetsReps } from '../plan-utils.js';
 import { workoutsSorted, exerciseHistory } from '../history.js';
 import {
@@ -128,7 +128,12 @@ export function readDraft() {
     limitations: typeof d.limitations === 'string' ? d.limitations : (typeof p.limitations === 'string' ? p.limitations : ''),
     wishes: typeof d.wishes === 'string' ? d.wishes : '',
     includeData: d.includeData !== false,
-    handoff: d.handoff && typeof d.handoff === 'object' ? { ...d.handoff } : null,
+    handoff: d.handoff && typeof d.handoff === 'object' && !Array.isArray(d.handoff) ? {
+      at: Number(d.handoff.at) || 0,
+      prompt: typeof d.handoff.prompt === 'string' ? d.handoff.prompt : '',
+      ...(safeClaudeUrl(d.handoff.url) ? { url: d.handoff.url } : {}),
+      copied: typeof d.handoff.copied === 'boolean' ? d.handoff.copied : null,
+    } : null,
     pasted: typeof d.pasted === 'string' ? d.pasted : '',
     overrides: d.overrides && typeof d.overrides === 'object' ? deepClone(d.overrides) : {},
     planName: typeof d.planName === 'string' ? d.planName : '',
@@ -1021,13 +1026,18 @@ function copyText(text) {
   return Promise.resolve(syncOk);
 }
 
+/** Gespeicherte Links (Entwurf, Sicherung) nur verwenden, wenn sie wirklich zu claude.ai führen. */
+function safeClaudeUrl(url) {
+  return typeof url === 'string' && url.startsWith(CLAUDE_NEW) ? url : null;
+}
+
 function claudeUrl(prompt) {
   const url = `${CLAUDE_NEW}?q=${encodeURIComponent(prompt)}`;
   return url.length > MAX_URL_LENGTH ? CLAUDE_NEW : url;
 }
 
 function openClaude(url) {
-  try { window.open(url, '_blank', 'noopener'); } catch { /* Link auf der nächsten Seite */ }
+  try { window.open(safeClaudeUrl(url) || CLAUDE_NEW, '_blank', 'noopener,noreferrer'); } catch { /* Link auf der nächsten Seite */ }
 }
 
 function relTime(ts) {
@@ -1268,7 +1278,7 @@ function showPromptSheet(d) {
 function renderHandoff(root) {
   let draft = readDraft();
   const promptText = () => (draft.handoff && draft.handoff.prompt) || buildClaudePrompt(draft);
-  const urlText = () => (draft.handoff && draft.handoff.url) || claudeUrl(promptText());
+  const urlText = () => safeClaudeUrl(draft.handoff && draft.handoff.url) || claudeUrl(promptText());
   let disposed = false;
 
   const offDraft = store.on('meta:coachDraft', () => {
@@ -1299,7 +1309,7 @@ function renderHandoff(root) {
     const ho = draft.handoff;
     const copied = !!(ho && ho.copied === true);
     const failed = !!(ho && ho.copied === false);
-    const viaUrl = !!(ho && ho.url && ho.url.includes('?q='));
+    const viaUrl = !!(ho && safeClaudeUrl(ho.url) && ho.url.includes('?q='));
     mount(steps,
       step(1, {
         done: copied,
@@ -1316,7 +1326,7 @@ function renderHandoff(root) {
           ? 'Claude ist geöffnet und deine Anfrage steht meist schon im Textfeld. Falls nicht: ins Feld tippen → „Einsetzen“. Beantworte Claudes Rückfragen, bis der Plan kommt.'
           : 'Tippe in Claude ins Textfeld, wähle „Einsetzen“ und sende ab. Beantworte Claudes Rückfragen, bis der Plan kommt.',
         action: h('a.btn.btn-small.btn-ai', {
-          href: urlText(), target: '_blank', rel: 'noopener',
+          href: urlText(), target: '_blank', rel: 'noopener noreferrer',
           onclick: () => { copyText(promptText()).then((ok) => { if (ok) { const cur = readDraft(); if (cur.handoff) patchDraft({ handoff: { ...cur.handoff, copied: true } }); } }); },
         }, cicon('external', { size: 16 }), 'Claude öffnen'),
       }),
@@ -1738,7 +1748,7 @@ function runPending(chatArg) {
     if (inflight === req) inflight = null;
     const cur = loadChat();
     if (!cur || cur.id !== req.chatId) return;
-    console.warn('[coach]', err);
+    logAiError('[coach]', err);
     cur.error = err instanceof AiError
       ? { message: err.kind === 'auth' ? 'Der API-Schlüssel ist ungültig. Bitte im Profil unter „Claude-Trainer“ prüfen.' : err.message, kind: err.kind }
       : { message: 'Unerwarteter Fehler: ' + (err && err.message ? err.message : String(err)), kind: 'unknown' };

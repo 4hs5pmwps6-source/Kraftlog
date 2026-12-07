@@ -80,6 +80,12 @@ function int(v, min, max) {
   return n === undefined ? undefined : Math.round(n);
 }
 
+/** Zahl nur im erlaubten Bereich übernehmen, sonst verwerfen (für Profil/Einstellungen: lieber neu eingeben). */
+function range(v, min, max, integer = false) {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) return undefined;
+  return integer ? Math.round(v) : v;
+}
+
 const bool = (v) => (typeof v === 'boolean' ? v : undefined);
 
 const oneOf = (v, list) => (typeof v === 'string' && list.includes(v) ? v : undefined);
@@ -198,7 +204,7 @@ function workoutExercise(e, active) {
   const exerciseId = id(get(e, 'exerciseId'));
   if (!exerciseId) return undefined;
   const out = { id: id(get(e, 'id')) || uid('we_'), exerciseId };
-  put(out, 'note', str(get(e, 'note'), 500));
+  put(out, 'note', str(get(e, 'note'), 2000));
   put(out, 'restSec', nullable(int)(get(e, 'restSec'), 0, 3600));
   put(out, 'repsMin', nullable(int)(get(e, 'repsMin'), 0, 10000));
   put(out, 'repsMax', nullable(int)(get(e, 'repsMax'), 0, 10000));
@@ -222,7 +228,7 @@ function workout(w, active = false) {
   }
   put(out, 'planId', nullable(id)(get(w, 'planId')));
   put(out, 'planDayId', nullable(id)(get(w, 'planDayId')));
-  put(out, 'notes', str(get(w, 'notes'), 2000));
+  put(out, 'notes', str(get(w, 'notes'), 10000));
   out.exercises = list(exercises, 60, (e) => workoutExercise(e, active));
   return stamps(w, out);
 }
@@ -239,7 +245,7 @@ function planExercise(e) {
     repsMin,
     repsMax: Math.max(repsMin, int(get(e, 'repsMax'), 1, 600) ?? repsMin),
     restSec: int(get(e, 'restSec'), 15, 600) ?? 90,
-    note: str(get(e, 'note'), 500) ?? '',
+    note: str(get(e, 'note'), 2000) ?? '',
   };
 }
 
@@ -260,11 +266,11 @@ function plan(p) {
   const days = get(p, 'days');
   if (!pid || !Array.isArray(days)) return undefined;
   const out = { id: pid, name: str(get(p, 'name'), 80) ?? 'Mein Plan' };
-  put(out, 'description', str(get(p, 'description'), 2000));
+  put(out, 'description', str(get(p, 'description'), 5000));
   put(out, 'source', oneOf(get(p, 'source'), ['manual', 'assistent', 'claude']));
   put(out, 'goal', oneOf(get(p, 'goal'), GOALS.map((g) => g.key)));
-  put(out, 'progression', str(get(p, 'progression'), 5000));
-  put(out, 'notes', str(get(p, 'notes'), 5000));
+  put(out, 'progression', str(get(p, 'progression'), 10000));
+  put(out, 'notes', str(get(p, 'notes'), 10000));
   out.days = list(days, 14, planDay);
   return stamps(p, out);
 }
@@ -369,24 +375,24 @@ const META = {
     const out = {};
     put(out, 'name', str(get(p, 'name'), 40));
     put(out, 'sex', oneOf(get(p, 'sex'), ['m', 'w']));
-    put(out, 'birthYear', int(get(p, 'birthYear'), 1900, 2100));
-    put(out, 'heightCm', num(get(p, 'heightCm'), 80, 260));
-    put(out, 'weightKg', num(get(p, 'weightKg'), 20, 400));
+    put(out, 'birthYear', range(get(p, 'birthYear'), 1900, 2100, true));
+    put(out, 'heightCm', range(get(p, 'heightCm'), 80, 260));
+    put(out, 'weightKg', range(get(p, 'weightKg'), 20, 400));
     put(out, 'activity', oneOf(get(p, 'activity'), ACTIVITY_LEVELS.map((a) => a.key)));
     put(out, 'goal', oneOf(get(p, 'goal'), GOALS.map((g) => g.key)));
     put(out, 'experience', oneOf(get(p, 'experience'), ['anfaenger', 'fortgeschritten', 'profi']));
-    put(out, 'trainingDays', int(get(p, 'trainingDays'), 1, 7));
-    put(out, 'sessionMinutes', int(get(p, 'sessionMinutes'), 10, 240));
+    put(out, 'trainingDays', range(get(p, 'trainingDays'), 1, 7, true));
+    put(out, 'sessionMinutes', range(get(p, 'sessionMinutes'), 10, 240, true));
     put(out, 'equipment', oneOf(get(p, 'equipment'), ['studio', 'zuhause', 'koerpergewicht']));
-    put(out, 'limitations', str(get(p, 'limitations'), 1000));
+    put(out, 'limitations', str(get(p, 'limitations'), 2000));
     return out;
   }),
 
   // Der API-Schlüssel wird NIE aus einer Datei übernommen (store.importAll behält den vorhandenen).
   settings: (v) => obj(v, (s) => {
     const out = {};
-    put(out, 'defaultRest', int(get(s, 'defaultRest'), 10, 900));
-    put(out, 'weightStep', num(get(s, 'weightStep'), 0.25, 20));
+    put(out, 'defaultRest', range(get(s, 'defaultRest'), 10, 900, true));
+    put(out, 'weightStep', range(get(s, 'weightStep'), 0.25, 20));
     put(out, 'sound', bool(get(s, 'sound')));
     put(out, 'autoRest', bool(get(s, 'autoRest')));
     const model = str(get(s, 'aiModel'), 80);
@@ -414,10 +420,10 @@ const META = {
 
   nutritionTargets: (v) => obj(v, (t) => {
     const out = { auto: get(t, 'auto') !== false };
-    put(out, 'kcal', int(get(t, 'kcal'), 0, 20000));
-    put(out, 'protein', int(get(t, 'protein'), 0, 2000));
-    put(out, 'carbs', int(get(t, 'carbs'), 0, 5000));
-    put(out, 'fat', int(get(t, 'fat'), 0, 2000));
+    put(out, 'kcal', range(get(t, 'kcal'), 0, 20000, true));
+    put(out, 'protein', range(get(t, 'protein'), 0, 2000, true));
+    put(out, 'carbs', range(get(t, 'carbs'), 0, 5000, true));
+    put(out, 'fat', range(get(t, 'fat'), 0, 2000, true));
     return out;
   }),
 
@@ -426,12 +432,12 @@ const META = {
   coachDraft: (v) => obj(v, (d) => {
     const out = {};
     put(out, 'goal', str(get(d, 'goal'), 30));
-    put(out, 'days', int(get(d, 'days'), 1, 7));
-    put(out, 'minutes', int(get(d, 'minutes'), 10, 240));
+    put(out, 'days', range(get(d, 'days'), 1, 7, true));
+    put(out, 'minutes', range(get(d, 'minutes'), 10, 240, true));
     put(out, 'experience', str(get(d, 'experience'), 30));
     put(out, 'equipment', str(get(d, 'equipment'), 30));
-    put(out, 'limitations', str(get(d, 'limitations'), 1000));
-    put(out, 'wishes', str(get(d, 'wishes'), 1000));
+    put(out, 'limitations', str(get(d, 'limitations'), 2000));
+    put(out, 'wishes', str(get(d, 'wishes'), 2000));
     put(out, 'includeData', bool(get(d, 'includeData')));
     const ho = get(d, 'handoff');
     if (ho === null) out.handoff = null;

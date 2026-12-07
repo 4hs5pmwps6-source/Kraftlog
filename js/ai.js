@@ -21,9 +21,22 @@ export function hasApiKey() {
   return !!(store.settings().apiKey || '').trim();
 }
 
+/** Der Anthropic-Endpunkt – der Schlüssel wird ausschließlich hierhin gesendet (siehe auch CSP connect-src). */
+export const API_BASE_URL = 'https://api.anthropic.com';
+
+/** Entfernt API-Schlüssel aus Texten (Fehlermeldungen, Logs). */
+export function redactSecrets(text) {
+  return String(text ?? '').replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-***');
+}
+
+/** Fehler für die Konsole: nur Art und (geschwärzte) Meldung – nie das ganze Objekt mit Anfrage-Details. */
+export function logAiError(where, err) {
+  console.warn(where, err && err.kind ? `[${err.kind}]` : '', redactSecrets(err && err.message ? err.message : err));
+}
+
 export class AiError extends Error {
   constructor(message, { kind = 'unknown', cause } = {}) {
-    super(message);
+    super(redactSecrets(message));
     this.kind = kind; // 'nokey' | 'auth' | 'offline' | 'ratelimit' | 'overloaded' | 'refusal' | 'truncated' | 'badrequest' | 'aborted' | 'unknown'
     this.cause = cause;
   }
@@ -55,7 +68,10 @@ export async function callClaude({ system, messages, tools, schema, effort = 'me
   const Anthropic = sdk.default;
   // dangerouslyAllowBrowser: bewusst – eigener Schlüssel, eigenes Gerät, keine Weitergabe an Dritte.
   // timeout gilt bis zum Eintreffen der Antwort-Header (beim Streamen also nur für den Verbindungsaufbau).
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: schema ? 180_000 : 300_000 });
+  // baseURL fest: nie über Umgebungsvariablen o. Ä. umleitbar. logLevel 'off': das SDK protokolliert keine Anfragen.
+  const client = new Anthropic({
+    apiKey, baseURL: API_BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: schema ? 180_000 : 300_000, logLevel: 'off',
+  });
 
   const model = settings.aiModel || 'claude-opus-5-5';
   const params = {
@@ -136,7 +152,7 @@ function toAiError(err, sdk) {
   }
   // Sonstige SDK-Fehler (z. B. unvollständiger Stream, nicht lesbares Werkzeug-JSON): englische Meldung nicht zeigen.
   if (is('AnthropicError')) {
-    console.warn('[ai]', err);
+    logAiError('[ai]', err);
     return new AiError('Die Antwort von Claude kam unvollständig an. Bitte erneut versuchen.', { kind: 'unknown', cause: err });
   }
   return new AiError(err?.message || 'Unbekannter Fehler', { kind: 'unknown', cause: err });

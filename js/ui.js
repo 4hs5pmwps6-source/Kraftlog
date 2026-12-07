@@ -152,7 +152,9 @@ export function icon(name, { size = 22, cls = '', stroke = 2 } = {}) {
   const span = document.createElement('span');
   span.className = 'icon' + (cls ? ' ' + cls : '');
   span.setAttribute('aria-hidden', 'true');
-  span.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+  // Nur feste Pfade aus ICONS (eigene Eigenschaft) und Zahlen gelangen in das SVG-Markup – nie Daten.
+  const path = Object.prototype.hasOwnProperty.call(ICONS, name) ? ICONS[name] : '';
+  span.innerHTML = `<svg width="${Number(size) || 22}" height="${Number(size) || 22}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${Number(stroke) || 2}" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
   return span;
 }
 

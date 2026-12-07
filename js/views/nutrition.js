@@ -21,7 +21,7 @@ import {
   todayKey, addDays, parseDateKey, formatRelativeDay, fmtNum, parseNum,
   nutritionTargets as profileTargets, ACTIVITY_LEVELS, GOALS, normalize, deepClone, sum, clamp, uid,
 } from '../util.js';
-import { hasApiKey, callClaude, responseJson, AiError } from '../ai.js';
+import { hasApiKey, callClaude, responseJson, AiError, logAiError } from '../ai.js';
 import { FOODS, FOOD_CATEGORIES, getBuiltinFood } from '../data/foods.js';
 
 // ===========================================================================
@@ -1385,7 +1385,7 @@ function openClaudeSheet({ meal, date, text = '', onAdded } = {}) {
     } catch (err) {
       if (closed) return;
       if (err && err.kind === 'aborted') { showInput(); return; }
-      console.warn('Claude-Schätzung fehlgeschlagen', err);
+      logAiError('Claude-Schätzung fehlgeschlagen', err);
       showInput((err && err.message) || 'Unbekannter Fehler. Bitte erneut versuchen.');
     }
   }

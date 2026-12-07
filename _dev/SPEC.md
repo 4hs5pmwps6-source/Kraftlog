@@ -29,7 +29,7 @@ If you need a foundation change, implement a local workaround in your own file a
 | Nutrition | `js/views/nutrition.js`, `js/data/foods.js`, `css/nutrition.css` |
 | Stats | `js/views/stats.js`, `js/charts.js`, `css/stats.css` |
 | Profile | `js/views/profile.js`, `css/profile.css` |
-| Foundation (read-only for feature agents) | `index.html`, `manifest.webmanifest`, `sw.js`, `css/base.css`, `js/app.js`, `js/store.js`, `js/ui.js`, `js/util.js`, `js/ai.js`, `js/history.js`, `js/plan-utils.js`, `js/exercise-picker.js`, `js/data/exercises.js`, `vendor/*` |
+| Foundation (read-only for feature agents) | `index.html`, `manifest.webmanifest`, `sw.js`, `css/base.css`, `js/app.js`, `js/store.js`, `js/backup.js`, `js/ui.js`, `js/util.js`, `js/ai.js`, `js/history.js`, `js/plan-utils.js`, `js/exercise-picker.js`, `js/data/exercises.js`, `vendor/*` |
 
 Read the foundation files before you start — they are short and define the whole API. Key points:
 
@@ -272,6 +272,24 @@ The user has **no API key**, so the **default mode works without one** via the C
 - Numbers: `font-variant-numeric: tabular-nums`, rounded font for big numbers (`var(--font-rounded)`).
 - No layout jumps; no horizontal page scroll at 375px width; long names truncate with ellipsis.
 - Test in **both light and dark** mode.
+
+## Security rules (do not weaken)
+- **CSP** (meta tag in `index.html`, right after `<meta charset>`): `default-src 'self'; script-src 'self'; connect-src 'self'
+  https://api.anthropic.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none';
+  base-uri 'self'; form-action 'none'; manifest-src 'self'; worker-src 'self'` + `<meta name="referrer" content="no-referrer">`.
+  So: no inline `<script>`, no inline event-handler attributes, no `eval`/`new Function`/`setTimeout(string)`, no external
+  resources (fonts, CDNs, images). Inline `style` attributes/`<style>` are allowed. CSP violations show up as console errors.
+- **DOM**: build UI with `h()`; data is always a child (text node). `h()` has no `html` attribute any more, accepts `on*`
+  only as functions and drops `javascript:`/`data:` URLs. Never put stored or pasted text into `innerHTML`/SVG strings
+  (only constant icon paths and numbers may go there).
+- **Links**: external links/`window.open` always with `noopener,noreferrer` (`h('a', { target: '_blank' })` enforces rel).
+- **Backups**: every import goes through `sanitizeBackup()` in `js/backup.js` (called by `store.importAll`): whitelist of
+  collections, meta keys and fields, strict types, size caps; broken rows reject the whole file with a German message.
+  **If you add a new stored field or meta key, add it to the schema in `js/backup.js`** – otherwise it is dropped on import
+  (the e2e test checks that export → sanitize is lossless).
+- **API key**: only in `settings.apiKey`; never exported (`exportAll`), never taken from a backup, never logged (use
+  `logAiError`), only sent to `https://api.anthropic.com` (fixed `baseURL` in `js/ai.js`).
+- **e2e helpers**: evaluate strings, not `new Function`, inside the page (CSP has no `'unsafe-eval'`).
 
 ## Testing (mandatory before you report)
 - `node /home/user/kraftlog-dev/shot.mjs --out <dir> [--seed|--fresh] [--dark] [--steps your-steps.mjs] '#/route' ...`
