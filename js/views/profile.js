@@ -7,7 +7,8 @@
 //
 // Eigene Meta-Schlüssel: lastBackupAt (Zeitpunkt der letzten exportierten Sicherung).
 
-import { store, COLLECTIONS } from '../store.js';
+import { store } from '../store.js';
+import { sanitizeBackup, BackupError } from '../backup.js';
 import {
   h, icon, mount, header, iconButton, section, navigate, sheet, confirmDialog, toast, stepper, segmented,
   toggle, promptDialog, beep, unlockAudio,
@@ -688,45 +689,32 @@ function countsText(c) {
   return [plural(c.workouts, 'Training', 'Trainings'), plural(c.plans, 'Plan', 'Pläne'), plural(c.foodLog, 'Mahlzeit', 'Mahlzeiten')].map((x) => x.replace(/ /g, '\u00a0')).join(' · ');
 }
 
-function validateBackup(data) {
-  if (!data || typeof data !== 'object' || data.app !== 'KraftLog' || !data.collections || typeof data.collections !== 'object') {
-    throw new Error('Diese Datei ist keine KraftLog-Sicherung.');
-  }
-  if (Number(data.format) > 1) throw new Error('Diese Sicherung stammt aus einer neueren KraftLog-Version. Bitte aktualisiere die App.');
-  for (const c of COLLECTIONS) {
-    const v = data.collections[c];
-    if (v != null && !Array.isArray(v)) throw new Error('Die Sicherung ist beschädigt und kann nicht importiert werden.');
-  }
-  if (data.meta != null && (typeof data.meta !== 'object' || Array.isArray(data.meta))) {
-    throw new Error('Die Sicherung ist beschädigt und kann nicht importiert werden.');
-  }
-}
-
 async function importFile(file) {
   let data;
   try {
     if (file.size > 50 * 1024 * 1024) throw new Error('Die Datei ist zu groß für eine KraftLog-Sicherung.');
     const text = await file.text();
     try { data = JSON.parse(text); } catch { throw new Error('Diese Datei ist keine KraftLog-Sicherung (kein gültiges Format).'); }
-    validateBackup(data);
+    // Vollständig prüfen und bereinigen, BEVOR etwas angezeigt oder gespeichert wird (fremde Dateien sind nicht vertrauenswürdig).
+    data = sanitizeBackup(data);
   } catch (err) {
     const es = sheet({
       title: 'Import nicht möglich',
       content: h('div.pr-import-err',
         h('div.pr-import-err-icon', xicon('alert', { size: 28, stroke: 2.1 })),
-        h('p.pr-import-err-msg', err.message),
+        h('p.pr-import-err-msg', err instanceof BackupError || /KraftLog/.test(err.message) ? err.message : 'Die Datei konnte nicht gelesen werden.'),
         h('p.pr-sheet-hint', 'Wähle eine Datei, die du in KraftLog mit „Sicherung exportieren“ erstellt hast – sie heißt z. B. „KraftLog-Sicherung-2026-01-31.json“.')),
       actions: [h('button.btn.btn-primary', { type: 'button', onclick: () => es.close() }, 'OK')],
     });
     return;
   }
-  const col = data.collections;
-  const n = (k) => (Array.isArray(col[k]) ? col[k].filter((r) => r && r.id).length : 0);
-  const nWorkouts = Array.isArray(col.workouts) ? col.workouts.filter((w) => w && w.id && w.endedAt).length : 0;
-  const when = data.exportedAt && !Number.isNaN(Date.parse(data.exportedAt)) ? new Date(data.exportedAt) : null;
+  const col = data.collections; // bereinigt: alle Sammlungen sind Arrays gültiger Einträge
+  const n = (k) => col[k].length;
+  const nWorkouts = col.workouts.length;
+  const when = data.exportedAt ? new Date(data.exportedAt) : null;
   const cur = counts();
   const curHas = cur.workouts + cur.plans + cur.foodLog + cur.bodyweight > 0;
-  const pName = data.meta && data.meta.profile && data.meta.profile.name;
+  const pName = data.meta.profile && data.meta.profile.name;
 
   const content = h('div.pr-import',
     h('div.pr-import-file',

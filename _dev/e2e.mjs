@@ -313,13 +313,16 @@ async function expectHash(re) {
   return page.evaluate(() => location.hash);
 }
 
-/** Liest den Store im Browser (gleiche Modulinstanz wie die App). */
+/**
+ * Liest den Store im Browser (gleiche Modulinstanz wie die App).
+ * Die App hat eine strenge CSP ohne 'unsafe-eval' – new Function() im Seitenkontext ist daher verboten. Ein
+ * String-Ausdruck an page.evaluate läuft dagegen über das DevTools-Protokoll und unterliegt der CSP nicht.
+ */
 function db(fn, arg) {
-  return page.evaluate(async ([src, a]) => {
+  return page.evaluate(`(async () => {
     const { store } = await import('/js/store.js');
-    // eslint-disable-next-line no-new-func
-    return new Function('store', 'arg', `return (${src})(store, arg);`)(store, a);
-  }, [fn.toString(), arg]);
+    return (${fn.toString()})(store, ${JSON.stringify(arg === undefined ? null : arg)});
+  })()`);
 }
 
 /** Wartet, bis alle IndexedDB-Schreibvorgänge der App abgeschlossen sind. */
@@ -327,16 +330,13 @@ async function flushDb() {
   await page.evaluate(async () => { const { store } = await import('/js/store.js'); await store.flush(); });
 }
 
-/** Wartet auf eine Bedingung im Store. */
+/** Wartet auf eine Bedingung im Store (Abfrage aus Node, ohne eval im Seitenkontext). */
 async function waitDb(fn, arg, what = 'Store-Bedingung') {
-  const src = fn.toString();
-  try {
-    await page.waitForFunction(async ([s, a]) => {
-      const { store } = await import('/js/store.js');
-      return !!new Function('store', 'arg', `return (${s})(store, arg);`)(store, a);
-    }, [src, arg], { timeout: 10000, polling: 100 });
-  } catch {
-    throw new Error(`Zeitüberschreitung: ${what}`);
+  const until = Date.now() + 10000;
+  for (;;) {
+    if (await db(fn, arg)) return;
+    if (Date.now() > until) throw new Error(`Zeitüberschreitung: ${what}`);
+    await new Promise((r) => setTimeout(r, 100));
   }
 }
 

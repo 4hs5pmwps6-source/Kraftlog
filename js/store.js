@@ -9,6 +9,7 @@
 //   trStopwatch (Stoppuhr der Timer-Seite)
 
 import { uid } from './util.js';
+import { sanitizeBackup } from './backup.js';
 
 const DB_NAME = 'kraftlog';
 const DB_VERSION = 1;
@@ -86,7 +87,13 @@ function runTx(d, storeNames, fill) {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Transaktion abgebrochen'));
-    fill(tx);
+    try {
+      fill(tx);
+    } catch (err) {
+      // Ohne abort() würden bereits angestoßene Anfragen trotzdem gespeichert (halber Import).
+      try { tx.abort(); } catch { /* schon beendet */ }
+      reject(err);
+    }
   });
 }
 
@@ -277,26 +284,21 @@ export const store = {
   },
 
   /**
-   * Ersetzt alle Daten durch die Sicherung. Wirft Fehler bei ungültigem Format oder wenn nicht gespeichert werden
-   * konnte – dann bleiben die bisherigen Daten vollständig erhalten (eine einzige Transaktion: ganz oder gar nicht).
+   * Ersetzt alle Daten durch die Sicherung. Die Datei wird zuerst vollständig geprüft und bereinigt (js/backup.js:
+   * nur bekannte Sammlungen/Felder, strenge Typen, keine __proto__-Schlüssel). Wirft BackupError bei ungültiger
+   * Datei oder einen Fehler, wenn nicht gespeichert werden konnte – dann bleiben die bisherigen Daten vollständig
+   * erhalten (eine einzige Transaktion: ganz oder gar nicht). Der API-Schlüssel wird nie aus der Datei übernommen.
    */
   async importAll(data) {
-    const invalid = () => new Error('Keine gültige KraftLog-Sicherung');
-    if (!data || data.app !== 'KraftLog' || !data.collections || typeof data.collections !== 'object') throw invalid();
-    if (data.meta != null && (typeof data.meta !== 'object' || Array.isArray(data.meta))) throw invalid();
+    const clean = sanitizeBackup(data);
     const keepApiKey = this.settings().apiKey;
     const next = {};
     for (const c of COLLECTIONS) {
-      const rows = data.collections[c];
-      if (rows != null && !Array.isArray(rows)) throw invalid();
       next[c] = new Map();
-      for (const row of rows || []) if (row && typeof row === 'object' && row.id) next[c].set(row.id, row);
+      for (const row of clean.collections[c]) next[c].set(row.id, row);
     }
-    const nextMeta = new Map();
-    for (const [k, v] of Object.entries(data.meta || {})) {
-      if (v === undefined || v === null) continue;
-      nextMeta.set(k, k === 'settings' ? { ...(typeof v === 'object' ? v : {}), apiKey: keepApiKey } : v);
-    }
+    const nextMeta = new Map(Object.entries(clean.meta));
+    if (nextMeta.has('settings') || keepApiKey) nextMeta.set('settings', { ...(nextMeta.get('settings') || {}), apiKey: keepApiKey || '' });
     await writeTx([...COLLECTIONS, META], (tx) => {
       for (const c of COLLECTIONS) {
         const os = tx.objectStore(c);

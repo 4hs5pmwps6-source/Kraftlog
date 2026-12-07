@@ -10,10 +10,14 @@ import { fmtNum, parseNum } from './util.js';
 /**
  * Element erzeugen.
  *   h('button.btn.btn-primary', { onclick: fn, disabled: true }, 'Text', childEl)
- * Selektor: 'tag#id.klasse1.klasse2'. Attribute: on<event> → Listener, class/className,
- * style (String oder Objekt), dataset (Objekt), html (innerHTML – nur für vertrauenswürdige Inhalte!),
- * alle anderen → setAttribute bzw. Property (value, checked, disabled ...).
- * Kinder: Strings, Zahlen, Elemente, Arrays, null/false (ignoriert).
+ * Selektor: 'tag#id.klasse1.klasse2'. Attribute: on<event> → Listener (nur Funktionen!), class/className,
+ * style (String oder Objekt), dataset (Objekt), alle anderen → setAttribute bzw. Property (value, checked, disabled ...).
+ * Kinder: Strings, Zahlen, Elemente, Arrays, null/false (ignoriert). Texte landen immer als Textknoten im DOM.
+ *
+ * Sicherheit: Ein einfaches Objekt an 2. Stelle gilt als Attribut-Objekt. Gelangt dort versehentlich ein
+ * gespeicherter Wert hin, der kein String ist (z. B. aus einer manipulierten Sicherung), darf daraus nie Code werden:
+ * Es gibt KEIN innerHTML-Attribut, on*-Werte werden nur als Funktion akzeptiert (nie als Inline-Handler-String),
+ * ungültige Attributnamen werden übersprungen und URLs mit javascript:/data:/vbscript: verworfen.
  */
 const SVG_TAGS = new Set(['svg', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'g', 'text', 'tspan',
   'defs', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'use', 'pattern']);
@@ -37,16 +41,36 @@ export function h(sel, attrs, ...children) {
 
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
-    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
-    else if (k === 'class' || k === 'className') { for (const c of String(v).split(/\s+/).filter(Boolean)) el.classList.add(c); }
-    else if (k === 'style') { if (typeof v === 'string') el.setAttribute('style', v); else Object.assign(el.style, v); }
-    else if (k === 'dataset') Object.assign(el.dataset, v);
-    else if (k === 'html') el.innerHTML = v;
+    if (/^on/i.test(k)) { if (typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v); continue; }
+    if (k === 'class' || k === 'className') { for (const c of String(v).split(/\s+/).filter(Boolean)) el.classList.add(c); }
+    else if (k === 'style') { if (typeof v === 'string') el.setAttribute('style', v); else if (typeof v === 'object') Object.assign(el.style, v); }
+    else if (k === 'dataset') { if (typeof v === 'object') for (const [dk, dv] of Object.entries(v)) if (SAFE_DATA_KEY.test(dk)) el.dataset[dk] = String(dv); }
     else if (!isSvg && (k === 'value' || k === 'checked' || k === 'disabled' || k === 'selected' || k === 'readOnly' || k === 'hidden')) el[k] = v;
-    else el.setAttribute(k, v === true ? '' : v);
+    else if (!SAFE_ATTR.test(k) || BLOCKED_ATTRS.has(k.toLowerCase())) continue;
+    else if (URL_ATTRS.has(k.toLowerCase())) { const u = safeUrl(v, k); if (u != null) el.setAttribute(k, u); }
+    else el.setAttribute(k, v === true ? '' : String(v));
   }
+  // Externe Links in neuem Fenster nie mit Zugriff auf window.opener und ohne Referrer öffnen.
+  if (tag === 'a' && el.getAttribute('target') === '_blank') el.setAttribute('rel', 'noopener noreferrer');
   append(el, children);
   return el;
+}
+
+const SAFE_ATTR = /^[a-zA-Z_:][a-zA-Z0-9_:.-]*$/;
+const SAFE_DATA_KEY = /^[a-zA-Z][a-zA-Z0-9]*$/;
+// innerHTML/outerHTML/srcdoc nie als Attribut-Weg in den DOM; „html“ gibt es bewusst nicht mehr.
+const BLOCKED_ATTRS = new Set(['html', 'innerhtml', 'outerhtml', 'srcdoc']);
+const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster', 'srcset', 'data']);
+
+/** Nur harmlose URL-Schemata (relativ, #, http(s), mailto, tel, blob; data: nur als Bild-src). */
+export function safeUrl(v, attr = 'href') {
+  const s = String(v).trim();
+  const scheme = s.replace(/[\u0000-\u0020\u007f-\u009f]/g, '').match(/^([a-z][a-z0-9+.-]*):/i);
+  if (!scheme) return s;
+  const sc = scheme[1].toLowerCase();
+  if (sc === 'http' || sc === 'https' || sc === 'mailto' || sc === 'tel' || sc === 'blob') return s;
+  if (sc === 'data' && attr === 'src' && /^data:image\/(png|jpe?g|gif|webp);/i.test(s)) return s;
+  return null;
 }
 
 function append(el, children) {
@@ -428,15 +452,21 @@ export function listGroup(...rows) { return h('div.list-group', ...rows); }
 
 /** Fortschrittsring (SVG). value 0..1 (darf >1 sein). */
 export function ring({ value = 0, size = 64, stroke = 7, color = 'var(--accent)', track = 'var(--fill)', label, sublabel } = {}) {
+  size = Number(size) || 64;
+  stroke = Number(stroke) || 7;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(1, value));
-  const wrap = h('div.ring', { style: `width:${size}px;height:${size}px` });
-  wrap.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round"
-      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - v)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset .5s ease"/>
-  </svg>`;
+  const v = Math.max(0, Math.min(1, Number(value) || 0));
+  const half = size / 2;
+  const wrap = h('div.ring', { style: { width: `${size}px`, height: `${size}px` } });
+  // Ohne innerHTML: Farben/Werte landen nur als Attributwerte im DOM, nie als Markup.
+  wrap.appendChild(h('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}` },
+    h('circle', { cx: half, cy: half, r, fill: 'none', stroke: String(track), 'stroke-width': stroke }),
+    h('circle', {
+      cx: half, cy: half, r, fill: 'none', stroke: String(color), 'stroke-width': stroke, 'stroke-linecap': 'round',
+      'stroke-dasharray': c, 'stroke-dashoffset': c * (1 - v), transform: `rotate(-90 ${half} ${half})`,
+      style: 'transition:stroke-dashoffset .5s ease',
+    })));
   if (label != null) wrap.appendChild(h('div.ring-label', h('strong', label), sublabel ? h('span', sublabel) : null));
   return wrap;
 }
