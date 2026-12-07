@@ -274,7 +274,7 @@ body.has-banner .pr-ob-bar { padding-bottom: calc(76px + var(--safe-bottom)); }
 .pr-hero-cta-main strong { font-size: 16px; }
 .pr-hero-cta-main span { font-size: 13.5px; color: var(--text-2); }
 
-.pr-missing-val { color: var(--text-3); }
+.pr-missing-val { color: var(--text-3); padding: 0 4px; }
 .pr-clear-row .list-row-title { font-weight: 500; }
 .pr-storage-row .list-row-subtitle { white-space: normal; }
 
@@ -282,7 +282,7 @@ body.has-banner .pr-ob-bar { padding-bottom: calc(76px + var(--safe-bottom)); }
 .pr-kcal { position: relative; padding: 12px 16px 14px; }
 .pr-kcal::before { content: ""; position: absolute; top: 0; left: 60px; right: 0; height: .5px; background: var(--separator); }
 .pr-kcal-main { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.pr-kcal-label { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.pr-kcal-label { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-2); }
 .pr-kcal-label .icon { color: var(--accent); align-self: center; }
 .pr-kcal-value { font-size: 15px; color: var(--text-2); font-weight: 600; }
 .pr-kcal-value strong { font-family: var(--font-rounded); font-size: 24px; color: var(--text); font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -454,7 +454,8 @@ body.has-banner .pr-ob-bar { padding-bottom: calc(76px + var(--safe-bottom)); }
 .pr-step-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 2px; }
 .pr-step-title { font-size: 16px; font-weight: 600; line-height: 1.5; }
 .pr-step-desc { font-size: 14px; color: var(--text-2); line-height: 1.4; }
-.pr-help-note { margin-top: 14px; }
+.pr-help-note { margin-top: 14px; align-items: flex-start; }
+.pr-help-note .icon { margin-top: 0; }
 .pr-help-list { display: flex; flex-direction: column; gap: 10px; }
 .pr-help-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--card); }
 .pr-help-item strong { font-size: 16px; display: block; margin-top: 4px; }
@@ -490,6 +491,8 @@ body.has-banner .pr-ob-bar { padding-bottom: calc(76px + var(--safe-bottom)); }
 .pr-footer span { font-size: 13px; color: var(--text-3); }
 
 @media (max-width: 359px) {
+  .pr-key-actions .btn { padding: 0 10px; font-size: 15px; min-width: 0; }
+  .pr-key-actions .btn .icon { display: none; }
   .pr-row-stepper { width: 150px; }
   .pr-nums { gap: 6px; }
   .pr-num strong { font-size: 22px; }

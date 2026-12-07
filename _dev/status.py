@@ -145,7 +145,9 @@ def agent_info(meta_path, journals, dead):
         for d in reversed(recs):
             m = d.get('message')
             if d.get('type') == 'assistant' and isinstance(m, dict):
-                finished = m.get('stop_reason') == 'end_turn'
+                c = m.get('content') if isinstance(m.get('content'), list) else []
+                finished = m.get('stop_reason') == 'end_turn' or any(
+                    isinstance(b, dict) and b.get('type') == 'tool_use' and b.get('name') == 'SubagentHandback' for b in c)
                 break
     act = None
     for d in reversed(recs):
@@ -324,7 +326,7 @@ def main():
         'current': current,
         'updatedAt': stamp,
         'steps': [{'name': STEPS[i][0], 'state': states[i], 'note': notes[i]} for i in range(len(STEPS))],
-        'log': st['log'][-15:],
+        'log': st['log'][-12:],
         'usage': {
             'outputTokens': out_tokens,
             'estimateLow': 2500000,

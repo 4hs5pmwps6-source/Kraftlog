@@ -198,7 +198,7 @@ function row({ ic, color, title, subtitle, value, onclick, right, chevron = !!on
     chevron ? icon('chevronRight', { size: 18, cls: 'list-row-chevron' }) : null);
 }
 
-function missingValue(text = 'Nicht angegeben') { return h('span.pr-missing-val', text); }
+function missingValue(text = '–') { return h('span.pr-missing-val', { 'aria-label': 'Nicht angegeben' }, text); }
 
 function flash(msg, type = 'success') {
   try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ msg, type })); } catch { /* egal */ }
@@ -638,6 +638,11 @@ function renderWelcome(root, ctx) {
     if (st.step === 1) readSteppers();
     if (wasOnboarded) { navigate('#/profile'); return; }
     const patch = patchFromSteps(st.completed);
+    // Bewusst getroffene Auswahl im aktuellen/späteren Schritt (Ziel, Training) ebenfalls übernehmen –
+    // diese Felder haben keine Vorgabewerte, sind also nur gesetzt, wenn tatsächlich gewählt.
+    for (let i = Math.max(2, st.completed + 1); i < STEP_COUNT; i++) {
+      for (const f of STEP_FIELDS[i]) if (st[f] != null) patch[f] = st[f];
+    }
     if (Object.keys(patch).length) {
       store.updateProfile(patch);
       if (patch.weightKg) upsertBodyweight(patch.weightKg);
@@ -757,7 +762,7 @@ function renderProfile(root, ctx) {
     return section('Körperdaten',
       h('div.list-group',
         row({ ic: 'user', color: '#5e5ce6', title: 'Geschlecht', value: SEX_UI[p.sex] || missingValue(), onclick: editSex }),
-        row({ ic: 'cake', color: '#ff375f', title: 'Geburtsjahr', value: p.birthYear ? `${p.birthYear} · ${age} J.` : missingValue(), onclick: () => editNumber('birthYear') }),
+        row({ ic: 'cake', color: '#ff375f', title: 'Geburtsjahr', subtitle: age ? `${age} Jahre` : null, value: p.birthYear ? String(p.birthYear) : missingValue(), onclick: () => editNumber('birthYear') }),
         row({ ic: 'ruler', color: '#30b0c7', title: 'Größe', value: p.heightCm ? `${fmtNum(p.heightCm, 0)} cm` : missingValue(), onclick: () => editNumber('heightCm') }),
         row({ ic: 'scale', color: '#ff9f0a', title: 'Gewicht', value: p.weightKg ? fmtKg(p.weightKg) : missingValue(), onclick: () => editNumber('weightKg') })),
       h('p.caption', 'Wird für deinen Kalorienbedarf genutzt. Neues Gewicht landet auch in deinem Gewichtsverlauf.'));
@@ -822,7 +827,7 @@ function renderProfile(root, ctx) {
     const kcalRow = h('div.pr-kcal',
       h('div.pr-kcal-main',
         h('span.pr-kcal-label', xicon('flame', { size: 16, stroke: 2.3 }), t && t.manual ? 'Dein Tagesziel (manuell)' : 'Dein Tagesbedarf'),
-        t ? h('span.pr-kcal-value', h('strong', fmtNum(t.kcal, 0)), ' kcal') : h('span.pr-kcal-missing', 'Ergänze deine Körperdaten')),
+        t ? h('span.pr-kcal-value', h('strong', fmtNum(t.kcal, 0)), ' kcal') : h('span.pr-kcal-missing', 'Körperdaten fehlen')),
       t ? h('div.pr-macros',
         macro('Eiweiß', t.protein, 'var(--protein)'),
         macro('Kohlenh.', t.carbs, 'var(--carbs)'),

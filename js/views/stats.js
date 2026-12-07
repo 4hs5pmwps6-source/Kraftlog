@@ -4,7 +4,7 @@
 
 import { store } from '../store.js';
 import {
-  h, icon, mount, header, section, emptyState, sheet, confirmDialog, actionSheet, toast, stepper, segmented, navigate,
+  h, icon, mount, header, section, emptyState, sheet, confirmDialog, actionSheet, toast, stepper, segmented, navigate, iconButton,
 } from '../ui.js';
 import {
   fmtNum, dateKey, todayKey, parseDateKey, addDays, weekStartKey, formatRelativeDay, formatDateShort, formatDate,
@@ -23,8 +23,9 @@ const RANGES = [
 ];
 const HEAT_WEEKS = 16;
 
-let rangeKey = '3m';          // bleibt während der Sitzung erhalten
+let rangeKey = null;          // vom Nutzer gewählt; bleibt während der Sitzung erhalten
 let prevHash = null;          // für „Zurück“ im Übungsdetail
+let ANIM = true;              // Diagramme beim Zeichnen einblenden (nicht bei Daten-Aktualisierungen)
 
 const fmtMonthShort = new Intl.DateTimeFormat('de-DE', { month: 'short' });
 const fmtMonthLong = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
@@ -50,7 +51,7 @@ export function render(root, ctx) {
 // Formatierung & kleine Helfer
 // ===========================================================================
 
-/** kg → { value, unit } – ab 1000 kg in Tonnen. */
+/** kg → { value, unit } – ab 10 t in Tonnen (darunter „1.958 kg“ lesbarer als „2 t“). */
 function volParts(kg) {
   if (kg >= 10000) return { value: fmtNum(kg / 1000, kg >= 1000000 ? 0 : 1), unit: 't' };
   return { value: fmtNum(kg, 0), unit: 'kg' };
@@ -59,6 +60,10 @@ function volParts(kg) {
 function volAxis(max) {
   const useT = max >= 10000;
   return (v) => (v === 0 ? '0' : useT ? `${fmtNum(v / 1000, v % 1000 ? 1 : 0)} t` : fmtNum(v, 0));
+}
+/** Kennzahl-Kachel: ab 1 t in Tonnen. */
+function volPartsT(kg) {
+  return kg >= 1000 ? { value: fmtNum(kg / 1000, kg >= 1000000 ? 0 : 1), unit: 't' } : volParts(kg);
 }
 function fmtKg(v) { return fmtNum(v, 2); }
 function durParts(sec) {
@@ -75,7 +80,6 @@ const nfKg1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximum
 /** Körpergewicht immer mit einer Nachkommastelle: 84,0 */
 function fmtBw(v) { return nfKg1.format(Number(v) || 0); }
 function plural(n, one, many) { return `${fmtNum(n, 0)} ${n === 1 ? one : many}`; }
-function minus(str) { return String(str).replace(/^-/, '−'); }
 
 function weekRangeLabel(mondayKey) {
   const a = parseDateKey(mondayKey);
@@ -97,11 +101,11 @@ function exDot(exerciseId) {
 }
 
 /** Kartenkopf mit Wert, der beim Antippen des Diagramms den gewählten Punkt zeigt (wie Apple Health). */
-function chartCard({ title, value, unit, note, chart, footer, cls = '' }) {
+function chartCard({ title, value, unit, note, chart, footer, cls = '', color }) {
   const titleEl = h('h3.st-cc-title');
   const valueEl = h('div.st-cc-value');
   const noteEl = h('div.st-cc-note');
-  const card = h('div.card.st-cc' + cls, h('div.st-cc-head', titleEl, valueEl, noteEl));
+  const card = h('div.card.st-cc' + cls, { style: color ? `--st-pick:${color}` : null }, h('div.st-cc-head', titleEl, valueEl, noteEl));
   const setDefault = () => {
     titleEl.textContent = title;
     mount(valueEl, value, unit ? h('span.st-cc-unit', unit) : null);
@@ -229,11 +233,17 @@ function currentTargets() {
 // ===========================================================================
 
 function renderOverview(root) {
-  function draw() {
+  function draw(anim = true) {
+    ANIM = anim !== false;
     const workouts = workoutsSorted();
-    const r = rangeInfo(rangeKey, workouts);
+    // Standard: 3 Monate – wer erst seit Kurzem trainiert, sieht zuerst 4 Wochen (sonst wirkt alles leer)
+    const fallback = workouts.length && workouts[workouts.length - 1].startedAt > Date.now() - 28 * DAY ? '4w' : '3m';
+    const r = rangeInfo(rangeKey || fallback, workouts);
     const blocks = [];
-    blocks.push(header({ title: 'Statistik' }));
+    blocks.push(header({
+      title: 'Statistik',
+      actions: workouts.length ? [iconButton('search', { label: 'Übung suchen', onclick: () => navigate('#/stats/exercises') })] : [],
+    }));
 
     if (!workouts.length) {
       blocks.push(emptyHero());
@@ -241,7 +251,7 @@ function renderOverview(root) {
       blocks.push(h('div.st-range', segmented({
         options: RANGES.map(({ value, label }) => ({ value, label })),
         value: r.key,
-        onchange: (v) => { rangeKey = v; draw(); },
+        onchange: (v) => { rangeKey = v; draw(true); },
       })));
       const inRange = workouts.filter((w) => w.startedAt >= r.start);
       blocks.push(kpiTiles(workouts, inRange, r));
@@ -255,17 +265,18 @@ function renderOverview(root) {
         bodyweightSorted().length ? h('button.st-title-link', { type: 'button', onclick: () => openWeightList() }, 'Einträge') : null),
       bodyweightCard(r, !workouts.length)));
     blocks.push(section('Ernährung', nutritionCard()));
-    mount(root, h('div.st-page', blocks));
+    mount(root, h('div.st-page' + (ANIM ? '' : '.st-noanim'), blocks));
   }
 
-  draw();
+  draw(true);
+  const update = () => draw(false);
   const unsubs = [
-    store.on('workouts', draw),
-    store.on('bodyweight', draw),
-    store.on('foodLog', draw),
-    store.on('exercises', draw),
-    store.on('meta:profile', draw),
-    store.on('meta:nutritionTargets', draw),
+    store.on('workouts', update),
+    store.on('bodyweight', update),
+    store.on('foodLog', update),
+    store.on('exercises', update),
+    store.on('meta:profile', update),
+    store.on('meta:nutritionTargets', update),
   ];
   return () => unsubs.forEach((u) => u());
 }
@@ -279,7 +290,7 @@ function emptyHero() {
     h('h3', 'Hier entsteht deine Statistik'),
     h('p', 'Sobald du dein erstes Training beendest, siehst du hier, wie sich deine Kraft entwickelt.'),
     h('ul.st-empty-list',
-      h('li', icon('chart', { size: 18, stroke: 2.2 }), 'Volumen pro Woche & Trainingskalender'),
+      h('li', icon('chart', { size: 18, stroke: 2.2 }), 'Volumen & Trainingskalender'),
       h('li', icon('target', { size: 18, stroke: 2.2 }), 'Sätze pro Muskelgruppe'),
       h('li', icon('trophy', { size: 18, stroke: 2.2 }), 'Persönliche Rekorde je Übung')),
     h('button.btn.btn-primary.btn-block', { type: 'button', onclick: () => navigate('#/training') },
@@ -303,19 +314,19 @@ function kpiTiles(all, inRange, r) {
   const pctChip = (p) => (p == null ? null : h('span.st-kpi-delta' + (p > 0 ? '.good' : ''),
     icon(p >= 0 ? 'chevronUp' : 'chevronDown', { size: 11, stroke: 3 }), `${Math.abs(p)} %`));
 
-  const v = volParts(vol);
+  const v = volPartsT(vol);
+  const pv = volPartsT(prevVol);
   const d = durParts(avgDur);
   const tile = (ic, label, value, unit, sub, chip) => h('div.stat-tile.st-kpi',
     h('span.stat-label', icon(ic, { size: 14, stroke: 2.4 }), h('span.st-kpi-label', label), chip || null),
     h('span.stat-value', value, unit ? h('span.stat-unit', unit) : null),
     h('span.stat-sub', sub));
 
-  const cmp = r.isAll ? '' : 'ggü. davor';
   return h('div.grid-2.st-kpis',
     tile('calendar', 'Trainings', fmtNum(count, 0), null,
       count ? `Ø ${fmtNum(perWeek, 1)} pro Woche` : 'Keine in diesem Zeitraum', pctChip(pct(count, prev.length))),
     tile('dumbbell', 'Volumen', v.value, v.unit,
-      !r.isAll && prevVol > 0 ? `${cmp} (${volParts(prevVol).value} ${volParts(prevVol).unit})` : 'bewegtes Gewicht', pctChip(pct(vol, prevVol))),
+      !r.isAll && prevVol > 0 ? `davor: ${pv.value} ${pv.unit}` : 'bewegtes Gewicht', pctChip(pct(vol, prevVol))),
     tile('clock', 'Ø Dauer', durs.length ? d.value : '–', durs.length ? d.unit : null,
       durs.length ? `insgesamt ${durParts(totalDur).value} ${durParts(totalDur).unit}` : 'noch keine Daten'),
     tile('flame', 'Wochen-Serie', fmtNum(streak.current, 0), streak.current === 1 ? 'Woche' : 'Wochen',
@@ -333,7 +344,7 @@ function volumeCard(inRange, r) {
     const first = parseDateKey(r.startKey);
     const now = new Date();
     for (let d = new Date(first.getFullYear(), first.getMonth(), 1); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-      buckets.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: fmtMonthShort.format(d), title: fmtMonthLong.format(d), value: 0, count: 0 });
+      buckets.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.getMonth() === 0 ? String(d.getFullYear()) : fmtMonthShort.format(d), title: fmtMonthLong.format(d), value: 0, count: 0 });
     }
     const idx = new Map(buckets.map((b, i) => [b.key, i]));
     for (const w of inRange) {
@@ -350,7 +361,7 @@ function volumeCard(inRange, r) {
         label = '';
         for (let d = 0; d < 7; d++) {
           const dt = parseDateKey(addDays(k, d));
-          if (dt.getDate() === 1) { label = fmtMonthShort.format(dt); break; }
+          if (dt.getDate() === 1) { label = dt.getMonth() === 0 ? String(dt.getFullYear()) : fmtMonthShort.format(dt); break; }
         }
       }
       buckets.push({ key: k, label, title: i === r.weeks - 1 ? `Diese Woche · ${weekRangeLabel(k)}` : weekRangeLabel(k), value: 0, count: 0 });
@@ -376,7 +387,7 @@ function volumeCard(inRange, r) {
     value: a.value, unit: a.unit,
     note: rangeNote,
     chart: (onSelect) => barChart({
-      data, yFormat, onSelect, height: 176, label: 'Volumen pro ' + (monthly ? 'Monat' : 'Woche'),
+      data, yFormat, onSelect, animate: ANIM, height: 176, label: 'Volumen pro ' + (monthly ? 'Monat' : 'Woche'),
       empty: 'Kein Volumen in diesem Zeitraum',
     }),
     footer: h('p.st-cc-foot', 'Volumen = Gewicht × Wiederholungen aller Arbeitssätze. Tipp: Tippe auf einen Balken.'),
@@ -448,7 +459,7 @@ function calendarCard(workouts) {
       if (!k) { defaultInfo(); return; }
       const d = days.get(k);
       if (!d) {
-        mount(info, h('span.st-heat-day', h('strong', formatRelativeDay(k)), ' · kein Training'));
+        mount(info, h('span.st-heat-day.st-heat-none', h('strong', relOrDate(k)), h('span', ' · kein Training')));
         return;
       }
       const w = d.workouts[0];
@@ -456,10 +467,11 @@ function calendarCard(workouts) {
       mount(info, h('button.st-heat-day.st-heat-link', {
         type: 'button', onclick: () => navigate('#/training/history/' + encodeURIComponent(w.id)),
       },
-      h('span.st-heat-day-main',
-        h('strong', formatRelativeDay(k)),
-        h('span', ` · ${d.workouts.length > 1 ? plural(d.workouts.length, 'Training', 'Trainings') : (w.name || 'Training')}`)),
-      h('span.st-heat-day-meta', `${plural(d.sets, 'Satz', 'Sätze')} · ${v.value} ${v.unit}`),
+      h('span.st-heat-day-text',
+        h('span.st-heat-day-main',
+          h('strong', relOrDate(k)), ' · ',
+          d.workouts.length > 1 ? d.workouts.map((x) => x.name || 'Training').join(' + ') : (w.name || 'Training')),
+        h('span.st-heat-day-meta', `${plural(d.sets, 'Satz', 'Sätze')} · ${v.value} ${v.unit} Volumen`)),
       icon('chevronRight', { size: 16, stroke: 2.4 })));
     },
   });
@@ -531,7 +543,7 @@ function bodyweightCard(r, noWorkouts) {
       h('div.st-bw-empty-icon', icon('scale', { size: 26, stroke: 2 })),
       h('h3', 'Noch kein Gewicht eingetragen'),
       h('p', 'Wieg dich am besten morgens vor dem Frühstück – hier siehst du dann deinen Verlauf.'),
-      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: () => openWeightSheet() }, icon('plus', { size: 18, stroke: 2.6 }), 'Gewicht eintragen'));
+      h('button.btn.btn-tinted.btn-block', { type: 'button', onclick: () => openWeightSheet() }, icon('plus', { size: 18, stroke: 2.6 }), 'Gewicht eintragen'));
   }
   const latest = entries[entries.length - 1];
   const inRange = noWorkouts ? entries : entries.filter((e) => e.date >= r.startKey);
@@ -560,7 +572,9 @@ function bodyweightCard(r, noWorkouts) {
     value: fmtBw(latest.kg), unit: 'kg',
     note,
     cls: '.st-bw',
+    color: 'var(--st-bw)',
     chart: (onSelect) => lineChart({
+      animate: ANIM,
       data: shown.map((e) => ({ x: parseDateKey(e.date).getTime() + 12 * 3600000, y: Number(e.kg), valueText: fmtBw(e.kg), unit: 'kg', title: relOrDate(e.date) })),
       color: 'var(--st-bw)', minSpan: 2, height: 170, onSelect,
       yFormat: (v) => fmtNum(v, 1), label: 'Körpergewicht im Verlauf',
@@ -743,7 +757,8 @@ function renderExercise(root, exerciseId) {
   const nav = backInfo();
   let showAll = false;
 
-  function draw() {
+  function draw(anim = true) {
+    ANIM = anim !== false;
     const info = getExercise(exerciseId);
     const hist = exerciseHistory(exerciseId); // neueste zuerst
     const subtitle = info.missing ? null : `${MUSCLES[info.muscle] || ''} · ${EQUIPMENT[info.equipment] || ''}`;
@@ -772,7 +787,7 @@ function renderExercise(root, exerciseId) {
     const anyWeight = hist.some((x) => x.maxWeight > 0);
     const mode = timed ? 'time' : (info.bw || !anyWeight) ? 'reps' : 'weight';
 
-    const blocks = [head, tilesFor(mode, hist, info)];
+    const blocks = [head, tilesFor(mode, hist)];
     if (hist.length < 2) {
       blocks.push(h('div.card.st-ex-single',
         h('div.st-ex-single-icon', icon('chart', { size: 22, stroke: 2.2 })),
@@ -780,16 +795,16 @@ function renderExercise(root, exerciseId) {
           h('strong', 'Dein erster Eintrag ist gespeichert'),
           h('p', 'Ab dem zweiten Training mit dieser Übung siehst du hier Diagramme zu deinem Fortschritt.'))));
     } else {
-      blocks.push(...chartsFor(mode, chrono, info));
+      blocks.push(...chartsFor(mode, chrono));
     }
     blocks.push(sessionList(hist, info, mode));
-    mount(root, h('div.st-page', blocks));
+    mount(root, h('div.st-page' + (ANIM ? '' : '.st-noanim'), blocks));
   }
 
-  function tilesFor(mode, hist, info) {
+  function tilesFor(mode, hist) {
     const count = hist.length;
     const firstAt = hist[hist.length - 1].startedAt;
-    let bestE = 0, bestEAt = 0, bestESet = null;
+    let bestE = 0, bestEAt = 0;
     let maxW = 0, maxWReps = 0, maxWAt = 0;
     let maxR = 0, maxRW = 0, maxRAt = 0;
     let bestTotal = 0, bestTotalAt = 0, totalSets = 0;
@@ -797,7 +812,7 @@ function renderExercise(root, exerciseId) {
       for (const st of x.sets) {
         const w = Number(st.weight) || 0, r = Number(st.reps) || 0;
         const est = e1rm(w, r);
-        if (est > bestE) { bestE = est; bestEAt = x.startedAt; bestESet = st; }
+        if (est > bestE) { bestE = est; bestEAt = x.startedAt; }
         if (w > maxW || (w === maxW && w > 0 && r > maxWReps)) { maxW = w; maxWReps = r; maxWAt = x.startedAt; }
         if (r > maxR || (r === maxR && w > maxRW)) { maxR = r; maxRW = w; maxRAt = x.startedAt; }
       }
@@ -817,7 +832,6 @@ function renderExercise(root, exerciseId) {
         tile('repeat', 'Meiste Wdh.', fmtNum(maxR, 0), null, maxRW > 0 ? `mit ${fmtKg(maxRW)} kg · ${shortDay(maxRAt)}` : shortDay(maxRAt)),
         tile('calendar', 'Trainings', fmtNum(count, 0), null, since),
       ];
-      void bestESet;
     } else if (mode === 'reps') {
       tiles = [
         tile('trophy', 'Meiste Wdh.', fmtNum(maxR, 0), null, `in einem Satz · ${shortDay(maxRAt)}`),
@@ -837,7 +851,6 @@ function renderExercise(root, exerciseId) {
         tile('calendar', 'Trainings', fmtNum(count, 0), null, since),
       ];
     }
-    void info;
     return h('div.grid-2.st-kpis.st-ex-tiles', tiles);
   }
 
@@ -848,11 +861,11 @@ function renderExercise(root, exerciseId) {
     const diff = lastP.y - firstP.y;
     return section(title, chartCard({
       title: `Zuletzt · ${formatRelativeDay(lastP.when)}`,
-      value: fmt(lastP.y), unit,
+      value: fmt(lastP.y), unit, color,
       note: h('span.st-bw-note', deltaChip(diff, unit, { digits, goodUp }), h('span', ` seit ${dateWithYear(firstP.when)}`)),
       chart: (onSelect) => lineChart({
         data: pts.map((p) => ({ x: p.x, y: p.y, valueText: fmt(p.y), unit, title: relOrDate(dateKey(new Date(p.when))), note: workoutName(p.wid) })),
-        color, onSelect, height: 176, yFormat: (v) => fmtNum(v, v % 1 ? 1 : 0), label,
+        color, onSelect, height: 176, yFormat: (v) => fmtNum(v, v % 1 ? 1 : 0), label, animate: ANIM,
         integer, minSpan: integer ? 4 : 0,
       }),
     }));
@@ -867,20 +880,20 @@ function renderExercise(root, exerciseId) {
     return section(title, chartCard({
       title: chrono.length > recent.length ? 'Ø pro Training · letzte 30' : 'Ø pro Training',
       value: a.value, unit: a.unit,
-      note: `${dateWithYear(recent[0].startedAt)} – ${formatRelativeDay(recent[recent.length - 1].startedAt)}`,
+      note: `${shortDay(recent[0].startedAt)} – ${shortDay(recent[recent.length - 1].startedAt)}`,
       chart: (onSelect) => barChart({
         data: recent.map((x, i) => {
           const p = fmtParts(vals[i]);
           return { label: formatDateShort(new Date(x.startedAt)), value: vals[i], valueText: p.value, unit: p.unit, title: relOrDate(dateKey(new Date(x.startedAt))), note: workoutName(x.workoutId) };
         }),
-        onSelect, height: 168, label: title,
+        onSelect, height: 168, label: title, animate: ANIM,
         yFormat: label === 'vol' ? volAxis(max) : (v) => fmtNum(v, 0),
       }),
       footer: foot ? h('p.st-cc-foot', foot) : null,
     }));
   }
 
-  function chartsFor(mode, chrono, info) {
+  function chartsFor(mode, chrono) {
     const out = [];
     if (mode === 'weight') {
       out.push(lineCard({ title: 'Geschätztes 1RM', chrono, get: (x) => x.bestE1rm, fmt: (v) => fmtNum(v, 1), unit: 'kg', color: 'var(--accent)', label: 'Geschätztes 1RM im Verlauf' }));
@@ -898,7 +911,6 @@ function renderExercise(root, exerciseId) {
       out.push(lineCard({ title: 'Längste Zeit', chrono, get: (x) => Math.max(...x.sets.map((st) => Number(st.reps) || 0)), fmt: (v) => fmtNum(v, 0), unit: 's', color: 'var(--accent)', digits: 0, integer: true, label: 'Längste Haltezeit' }));
       out.push(barsCard({ title: 'Gesamtzeit pro Training', chrono, get: (x) => x.totalReps, fmtParts: (v) => ({ value: fmtNum(v, 0), unit: 's' }), label: 'time' }));
     }
-    void info;
     const list = out.filter(Boolean);
     if (!list.length) {
       list.push(h('div.card.st-ex-single',
@@ -931,14 +943,14 @@ function renderExercise(root, exerciseId) {
         icon('chevronRight', { size: 16, cls: 'list-row-chevron' }));
     });
     const more = !showAll && hist.length > limit
-      ? h('button.st-rec-more', { type: 'button', onclick: () => { showAll = true; draw(); } },
+      ? h('button.st-rec-more', { type: 'button', onclick: () => { showAll = true; draw(false); } },
         h('span', `Alle ${hist.length} Trainings anzeigen`), icon('chevronDown', { size: 18, cls: 'list-row-chevron' }))
       : null;
     return section('Verlauf', h('div.list-group.st-sess-group', rows, more));
   }
 
-  draw();
-  const unsubs = [store.on('workouts', draw), store.on('exercises', draw)];
+  draw(true);
+  const unsubs = [store.on('workouts', () => draw(false)), store.on('exercises', () => draw(false))];
   return () => unsubs.forEach((u) => u());
 }
 
@@ -995,7 +1007,7 @@ function renderExerciseList(root) {
     compute();
     mount(root, h('div.st-page',
       header({ title: 'Übungen', subtitle: sums.length ? `${plural(sums.length, 'trainierte Übung', 'trainierte Übungen')} · neueste zuerst` : null, back: '#/stats', backLabel: 'Statistik' }),
-      sums.length > 6 ? h('div.search-field.st-exlist-search', icon('search', { size: 18 }), search) : null,
+      sums.length > 3 ? h('div.search-field.st-exlist-search', icon('search', { size: 18 }), search) : null,
       listWrap));
     drawList();
   }

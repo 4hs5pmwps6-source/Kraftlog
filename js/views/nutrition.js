@@ -18,7 +18,7 @@ import {
   segmented, field, spinner, listGroup, listRow,
 } from '../ui.js';
 import {
-  todayKey, addDays, parseDateKey, formatRelativeDay, weekStartKey, fmtNum, parseNum,
+  todayKey, addDays, parseDateKey, formatRelativeDay, fmtNum, parseNum,
   nutritionTargets as profileTargets, ACTIVITY_LEVELS, GOALS, normalize, deepClone, sum, clamp, uid,
 } from '../util.js';
 import { hasApiKey, callClaude, responseJson, AiError } from '../ai.js';
@@ -33,7 +33,6 @@ const SVG = {
   sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2M12 19.2v2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M2.8 12h2M19.2 12h2M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
   cookie: '<path d="M20.9 12.6A9 9 0 1 1 11.4 3.1a3 3 0 0 0 3.5 3.5 3 3 0 0 0 3.5 3.5 3 3 0 0 0 2.5 2.5Z"/><path d="M8.5 9.5h.01M15.5 15h.01M9.5 15.5h.01M12 12h.01" stroke-width="2.6"/>',
-  fork: '<path d="M7 3v7.5a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M9 12.5V21M17 21V3c-2 1-3.5 3.5-3.5 7 0 1.5.8 2.5 2 2.5H17"/>',
 };
 
 const MEALS = [
@@ -138,11 +137,31 @@ function totalsOf(list) {
   return { kcal: sum(list, (e) => e.kcal), protein: sum(list, (e) => e.protein), carbs: sum(list, (e) => e.carbs), fat: sum(list, (e) => e.fat) };
 }
 
+/** Offene Sheets dieses Bereichs – werden geschlossen, wenn die Route wechselt. */
+const openSheets = new Set();
+function nuSheet(opts) {
+  let s = null;
+  const onClose = opts.onClose;
+  s = sheet({ ...opts, onClose: (r) => { openSheets.delete(s); onClose && onClose(r); } });
+  openSheets.add(s);
+  return s;
+}
+function closeAllSheets() {
+  for (const s of [...openSheets]) { try { s.close(); } catch { /* egal */ } }
+  openSheets.clear();
+}
+
 /** Eine Toast-Meldung zur Zeit (beim schnellen Hinzufügen nicht stapeln). */
 let lastToast = null;
 function notify(msg, opts = {}) {
   if (lastToast) { try { lastToast(); } catch { /* egal */ } }
   lastToast = toast(msg, { type: 'success', duration: 1800, ...opts });
+}
+
+/** Zahlenfeld im Stepper so breit wie sein Inhalt (Zahl + Einheit mittig als Gruppe). */
+function fitInput(input) {
+  const len = Math.max(1, String(input.value || '').length);
+  input.style.width = `calc(${len}ch + 6px)`;
 }
 
 function selectOnFocus(input) {
@@ -178,35 +197,52 @@ function usageCounts() {
   return m;
 }
 
+const STOPWORDS = new Set(['mit', 'und', 'ohne', 'von', 'vom', 'der', 'die', 'das', 'den', 'dem', 'ein', 'eine', 'einen', 'einem',
+  'im', 'in', 'auf', 'aus', 'zum', 'zur', 'a', 'la', 'al', 'alles', 'allem', 'ca', 'etwa', 'g', 'ml', 'gramm', 'stueck', 'stuck', 'portion']);
+
+function tokenScore(x, t) {
+  const exact = x.words.includes(t) ? 20 : 0;
+  if (x.name.startsWith(t)) return 100 + exact;
+  if (x.words.some((w) => w.startsWith(t))) return 70 + exact;
+  if (x.name.includes(t)) return 40;
+  const ti = x.tags.findIndex((w) => w.startsWith(t));
+  if (ti >= 0) return 30 - Math.min(ti, 5);
+  if (x.tags.some((w) => w.includes(t))) return 15;
+  const stem = t.replace(/(en|er|n|e|s)$/, '');
+  if (stem.length >= 3 && (x.name.includes(stem) || x.tags.some((w) => w.includes(stem)))) return 10;
+  return 0;
+}
+
+/**
+ * Suche in eingebauten + eigenen Lebensmitteln. Alle Suchwörter müssen passen; findet das nichts,
+ * reichen einzelne Wörter („Döner mit Soße“ → Döner Kebab). Rückgabe: { foods, partial }.
+ */
 function searchFoods(query, cat, usage) {
-  const tokens = fold(query).split(/[\s,]+/).filter(Boolean);
+  const all = fold(query).split(/[\s,;+&/]+/).filter((t) => t && !/^\d+([.,]\d+)?$/.test(t));
+  const tokens = all.filter((t) => !STOPWORDS.has(t));
   const pool = [...customFoods().map(indexFood), ...INDEX].filter((x) => !cat || catKeyOf(x.food) === cat);
-  if (!tokens.length) return pool.map((x) => x.food).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  const out = [];
+  if (!tokens.length) {
+    return { foods: all.length ? [] : pool.map((x) => x.food).sort((a, b) => a.name.localeCompare(b.name, 'de')), partial: false };
+  }
+  const bonus = (x) => Math.min(40, (usage.get(x.food.id) || 0) * 8) + (isCustom(x.food) ? 6 : 0);
+  const sortOut = (out) => out
+    .sort((a, b) => b.score - a.score || a.food.name.length - b.food.name.length || a.food.name.localeCompare(b.food.name, 'de'))
+    .map((x) => x.food);
+  const strict = [];
+  const loose = [];
   for (const x of pool) {
     let score = 0;
-    let ok = true;
+    let hits = 0;
     for (const t of tokens) {
-      let s = 0;
-      if (x.name.startsWith(t)) s = 100;
-      else if (x.words.some((w) => w.startsWith(t))) s = 70;
-      else if (x.name.includes(t)) s = 40;
-      else if (x.tags.some((w) => w.startsWith(t))) s = 30;
-      else if (x.tags.some((w) => w.includes(t))) s = 15;
-      else {
-        const stem = t.replace(/(en|er|n|e|s)$/, '');
-        if (stem.length >= 3 && (x.name.includes(stem) || x.tags.some((w) => w.includes(stem)))) s = 10;
-      }
-      if (!s) { ok = false; break; }
-      score += s;
+      const s = tokenScore(x, t);
+      if (s) { hits++; score += s; }
     }
-    if (!ok) continue;
-    score += Math.min(40, (usage.get(x.food.id) || 0) * 8);
-    if (isCustom(x.food)) score += 6;
-    out.push({ score, food: x.food });
+    if (!hits) continue;
+    if (hits === tokens.length) strict.push({ score: score + bonus(x), food: x.food });
+    else if (tokens.length > 1) loose.push({ score: hits * 100 + score + bonus(x), food: x.food });
   }
-  out.sort((a, b) => b.score - a.score || a.food.name.length - b.food.name.length || a.food.name.localeCompare(b.food.name, 'de'));
-  return out.map((x) => x.food);
+  if (strict.length) return { foods: sortOut(strict), partial: false };
+  return { foods: sortOut(loose), partial: loose.length > 0 };
 }
 
 function catKeyOf(food) { return isCustom(food) ? 'eigene' : food.category; }
@@ -299,7 +335,6 @@ export function getTargets() {
 function missingProfileFields() {
   const p = store.profile();
   const miss = [];
-  if (!p.sex) miss.push('Geschlecht');
   if (!p.birthYear) miss.push('Geburtsjahr');
   if (!p.heightCm) miss.push('Größe');
   if (!p.weightKg) miss.push('Gewicht');
@@ -380,6 +415,7 @@ function renderDay(root, ctx) {
     offs.forEach((off) => off());
     document.removeEventListener('visibilitychange', onVisible);
     if (raf) cancelAnimationFrame(raf);
+    closeAllSheets();
   };
 }
 
@@ -454,9 +490,9 @@ function kcalRing(from, size = 132, strokeW = 14) {
   const prog = wrap.querySelector('.nu-ring-prog');
   const over = wrap.querySelector('.nu-ring-over');
   const apply = (v) => {
-    prog.style.strokeDashoffset = off(v);
+    prog.style.strokeDashoffset = off(v) + 'px';
     prog.style.opacity = v > 0.004 ? '1' : '0';
-    over.style.strokeDashoffset = off(v - 1);
+    over.style.strokeDashoffset = off(v - 1) + 'px';
     over.style.opacity = v > 1.004 ? '1' : '0';
   };
   apply(from);
@@ -472,7 +508,8 @@ function summaryCard(date, tot, targets, anims) {
   const over = goal > 0 && remaining < 0;
   const same = lastViz.date === date;
 
-  const ring = kcalRing(same ? lastViz.ring : 0);
+  const narrow = window.innerWidth < 360;
+  const ring = kcalRing(same ? lastViz.ring : 0, narrow ? 112 : 132, narrow ? 12 : 14);
   ring.appendChild(h('div.nu-ring-center',
     h('strong', fmtKcal(eaten)),
     h('span', 'kcal gegessen')));
@@ -483,10 +520,10 @@ function summaryCard(date, tot, targets, anims) {
         h('div.nu-sum-label' + (over ? '.over' : ''), over ? 'Drüber' : 'Noch übrig'),
         h('div.nu-sum-big' + (over ? '.over' : ''), fmtKcal(Math.abs(remaining)), h('small', 'kcal')),
         h('button.nu-goal-chip', { type: 'button', onclick: () => openTargetsSheet(), 'aria-label': 'Tagesziele anpassen' },
-          icon('target', { size: 15, stroke: 2.2 }), h('span', `Ziel ${fmtKcal(goal)} kcal`), icon('chevronRight', { size: 14, stroke: 2.4 })))
+          icon('target', { size: 15, stroke: 2.2 }), h('span', h('span.nu-narrow-hide', 'Ziel '), `${fmtKcal(goal)} kcal`), icon('chevronRight', { size: 14, stroke: 2.4, cls: 'nu-narrow-hide' })))
     : h('div.nu-sum-main',
-        h('div.nu-sum-label', 'Gegessen'),
-        h('div.nu-sum-big', fmtKcal(eaten), h('small', 'kcal')),
+        h('div.nu-sum-label', 'Kein Tagesziel'),
+        h('p.nu-sum-text', 'Mit einem Kalorienziel siehst du hier, wie viel noch übrig ist.'),
         h('button.nu-goal-chip.accent', { type: 'button', onclick: () => openTargetsSheet() },
           icon('target', { size: 15, stroke: 2.2 }), h('span', 'Ziel festlegen'), icon('chevronRight', { size: 14, stroke: 2.4 })));
 
@@ -498,7 +535,7 @@ function summaryCard(date, tot, targets, anims) {
     const fill = h('span', { style: `width:${fromPct}%` });
     anims.push(() => { fill.style.width = pct + '%'; });
     return h('div.nu-macro', { style: `--c:${m.color}` },
-      h('div.nu-macro-head', h('span.nu-macro-dot'), h('span', m.label)),
+      h('div.nu-macro-head', h('span', m.label)),
       h('div.nu-macro-val', h('strong', fmtG(val)), tgt ? ` / ${fmtG(tgt)} g` : ' g'),
       h('div.nu-bar', fill));
   });
@@ -520,8 +557,8 @@ function profileHintCard() {
     h('div.nu-hint-head',
       h('span.nu-hint-icon', icon('target', { size: 22 })),
       h('div',
-        h('h3', 'Profil vervollständigen'),
-        h('p', 'Profil vervollständigen, um dein Kalorienziel zu berechnen.' + (miss.length ? ` Es fehlt: ${miss.join(', ')}.` : '')))),
+        h('h3', 'Profil vervollständigen, um dein Kalorienziel zu berechnen'),
+        h('p', (miss.length ? `Es fehlt: ${miss.join(', ')}. ` : '') + 'Oder leg dein Ziel einfach selbst fest.'))),
     h('div.nu-hint-actions',
       h('button.btn.btn-tinted.btn-small', { type: 'button', onclick: () => navigate('#/profile') }, 'Zum Profil'),
       h('button.btn.btn-secondary.btn-small', { type: 'button', onclick: () => openTargetsSheet({ mode: 'manual' }) }, 'Ziel selbst festlegen')));
@@ -534,10 +571,9 @@ function mealCard(meal, date, entries, prevEntries) {
   const today = todayKey();
   const prevLabel = date === today ? 'Gestern' : 'Vortag';
 
-  // „Gestern wiederholen“ nur anbieten, wenn der Vortag Einträge hat, die heute noch fehlen
-  const sig = (e) => `${fold(e.name)}|${Math.round(num(e.amount))}|${Math.round(num(e.kcal))}`;
-  const have = new Set(entries.map(sig));
-  const canRepeat = prevEntries.length > 0 && !prevEntries.every((e) => have.has(sig(e)));
+  // „Gestern wiederholen“ nur anbieten, wenn vom Vortag noch etwas fehlt (und nur das Fehlende übernehmen)
+  const missing = missingFromPrev(prevEntries, entries);
+  const canRepeat = missing.length > 0;
 
   return h('div.card.nu-meal', { style: `--meal:${meal.color}`, dataset: { meal: meal.key } },
     h('div.nu-meal-head',
@@ -555,8 +591,8 @@ function mealCard(meal, date, entries, prevEntries) {
       canRepeat
         ? h('button.nu-repeat-btn', {
             type: 'button',
-            'aria-label': `${prevLabel} wiederholen: ${plural(prevEntries.length, 'Eintrag', 'Einträge')}`,
-            onclick: () => repeatMeal(meal, prevEntries, date),
+            'aria-label': `${prevLabel} wiederholen: ${plural(missing.length, 'Eintrag', 'Einträge')}`,
+            onclick: () => repeatMeal(meal, missing, date),
           }, icon('repeat', { size: 15, stroke: 2.2 }), h('span', `${prevLabel} wiederholen`))
         : null),
   );
@@ -568,6 +604,20 @@ function entryRow(e) {
       h('span.nu-entry-name', e.name || 'Eintrag'),
       h('span.nu-entry-sub', `${entryAmountLabel(e)} · ${fmtG(e.protein)} g Eiweiß`)),
     h('span.nu-entry-kcal', fmtKcal(e.kcal), h('small', ' kcal')));
+}
+
+/** Einträge des Vortags, die (gleicher Name, Menge, kcal) im aktuellen Tag noch fehlen – mengenbewusst. */
+function missingFromPrev(prevEntries, entries) {
+  const sig = (e) => `${fold(e.name)}|${Math.round(num(e.amount))}|${Math.round(num(e.kcal))}`;
+  const have = new Map();
+  for (const e of entries) have.set(sig(e), (have.get(sig(e)) || 0) + 1);
+  const out = [];
+  for (const e of prevEntries) {
+    const k = sig(e);
+    if (have.get(k) > 0) have.set(k, have.get(k) - 1);
+    else out.push(e);
+  }
+  return out;
 }
 
 function repeatMeal(meal, prevEntries, date) {
@@ -587,10 +637,15 @@ function repeatMeal(meal, prevEntries, date) {
 
 // ---------------------------------------------------------------- Woche
 
+/** Ganze Tage zwischen zwei Datumsschlüsseln (b − a). */
+function daysBetween(a, b) { return Math.round((parseDateKey(b) - parseDateKey(a)) / 864e5); }
+
 function weekSection(date, today, all, targets, go) {
-  const start = weekStartKey(date);
+  // Stabile 7-Tage-Blöcke, die mit heute enden: Antippen eines Tages verschiebt die Grafik nicht.
+  const block = Math.max(0, Math.floor(daysBetween(date, today) / 7));
+  const end = addDays(today, -7 * block);
+  const start = addDays(end, -6);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const end = days[6];
   const byDay = new Map(days.map((d) => [d, { kcal: 0, protein: 0, n: 0 }]));
   for (const e of all) {
     const v = byDay.get(e.date);
@@ -627,7 +682,7 @@ function weekSection(date, today, all, targets, go) {
   });
 
   const goalLine = goal
-    ? h('div.nu-wgoal', { style: `top:${(BAR_H * (1 - goal / maxV)).toFixed(1)}px` }, h('span', fmtKcal(goal)))
+    ? h('div.nu-wgoal', { style: `top:${(BAR_H * (1 - goal / maxV)).toFixed(1)}px` })
     : null;
 
   const stat = (label, value, unit) => h('div.nu-wstat',
@@ -635,8 +690,9 @@ function weekSection(date, today, all, targets, go) {
     h('span.nu-wstat-value', value, unit ? h('small', unit) : null));
 
   return h('section.section',
-    h('h2.section-title', 'Woche', h('span.nu-week-range', range)),
+    h('h2.section-title', block === 0 ? 'Letzte 7 Tage' : 'Woche', h('span.nu-week-range', range)),
     h('div.card.nu-week',
+      goal ? h('div.nu-wlegend', h('i'), `Ziel ${fmtKcal(goal)} kcal`) : null,
       h('div.nu-wchart', goalLine, h('div.nu-wdays', bars)),
       h('div.nu-wstats',
         stat('Ø Kalorien', avgK != null ? fmtKcal(avgK) : '–', avgK != null ? 'kcal' : ''),
@@ -652,9 +708,8 @@ function settingsSection(targets) {
       listRow({
         title: 'Tagesziele',
         subtitle: targets
-          ? `${fmtKcal(targets.kcal)} kcal · E ${fmtG(targets.protein)} · K ${fmtG(targets.carbs)} · F ${fmtG(targets.fat)} g`
+          ? `${fmtKcal(targets.kcal)} kcal · ${targets.mode === 'manual' ? 'eigene Werte' : 'automatisch berechnet'}`
           : 'Noch nicht festgelegt',
-        value: targets ? (targets.mode === 'manual' ? 'Eigene' : 'Automatisch') : null,
         iconName: 'target', iconColor: 'var(--accent)',
         onclick: () => openTargetsSheet(),
       }),
@@ -726,6 +781,7 @@ function amountEditor(food, init, onChange) {
       onchange: (v) => { if (isP) count = v == null ? 0 : v; else base = v == null ? 0 : v; update(); },
     });
     stepEl.classList.add('nu-stepper');
+    fitInput(stepEl.input);
     stepEl.input.addEventListener('input', () => {
       const v = parseNum(stepEl.input.value);
       const val = Number.isNaN(v) || v < 0 ? 0 : Math.min(isP ? 50 : 5000, v);
@@ -737,6 +793,7 @@ function amountEditor(food, init, onChange) {
 
   function update() {
     const r = result();
+    if (stepEl) fitInput(stepEl.input);
     if (mode >= 0 && stepEl) {
       const u = stepEl.querySelector('.stepper-unit');
       if (u) u.textContent = portionWord(portions[mode].label, count);
@@ -750,7 +807,7 @@ function amountEditor(food, init, onChange) {
         pct != null ? h('div.nu-pv-pct', `${pct} % deines Tagesziels`) : null),
       h('div.nu-pv-macros', MACROS.map((m) => h('div.nu-pv-macro', { style: `--c:${m.color}` },
         h('span.nu-pv-val', `${fmtG(r[m.key])} g`),
-        h('span.nu-pv-label', h('i'), m.label)))));
+        h('span.nu-pv-label', m.label)))));
     onChange && onChange(r);
   }
 
@@ -829,8 +886,8 @@ function openAddSheet({ meal = defaultMealNow(), date = todayKey() } = {}) {
 
   const footer = h('div.nu-add-footer');
   const title = date === todayKey() ? 'Hinzufügen' : `Hinzufügen · ${formatRelativeDay(date)}`;
-  const s = sheet({ title, full: true, content: listView, actions: [footer] });
-  s.panel.classList.add('nu-sheet', 'nu-add-sheet');
+  const s = nuSheet({ title, full: true, content: listView, actions: [footer] });
+  s.panel.classList.add('nu-add-sheet');
   const actionsBar = footer.parentElement;
 
   function quick(name = st.query.trim()) {
@@ -937,9 +994,9 @@ function openAddSheet({ meal = defaultMealNow(), date = todayKey() } = {}) {
         if (list.length) parts.push(heading(cat.label), ...list.map(foodRow));
       }
     } else {
-      const res = searchFoods(q, st.cat, usage);
+      const { foods: res, partial } = searchFoods(q, st.cat, usage);
       if (res.length) {
-        parts.push(heading(q ? (res.length === 1 ? '1 Treffer' : `${res.length} Treffer`) : FOOD_CATEGORIES[st.cat].label));
+        parts.push(heading(!q ? FOOD_CATEGORIES[st.cat].label : partial ? 'Ähnliche Treffer' : (res.length === 1 ? '1 Treffer' : `${res.length} Treffer`)));
         parts.push(...res.slice(0, 80).map(foodRow));
       } else {
         parts.push(q ? noResults(q) : h('p.nu-empty-line', 'In dieser Kategorie ist noch nichts.'));
@@ -962,7 +1019,7 @@ function openAddSheet({ meal = defaultMealNow(), date = todayKey() } = {}) {
       st.editor.el,
       h('div.nu-field-label', 'Mahlzeit'),
       mealSegAmount,
-      isCustom(food) && food.id ? h('button.nu-link-btn', { type: 'button', onclick: () => openFoodEditor({ food, onSaved: (f) => showAmount(f) }) }, icon('edit', { size: 16 }), 'Lebensmittel bearbeiten') : null);
+      isCustom(food) && food.id ? h('button.nu-link-btn', { type: 'button', onclick: () => openFoodEditor({ food, onSaved: (f) => showAmount(f), onDeleted: () => showList(false) }) }, icon('edit', { size: 16 }), 'Lebensmittel bearbeiten') : null);
     s.setContent(view);
     s.body.scrollTop = 0;
     updateFooter();
@@ -1086,7 +1143,7 @@ function openQuickSheet({ meal, date, name = '', init = null, onSaved } = {}) {
     notify(`${v.name} eingetragen`);
     onSaved && onSaved(entry);
   };
-  const s = sheet({
+  const s = nuSheet({
     title: 'Schnelleintrag',
     content: h('div.nu-form',
       h('p.nu-sheet-intro', 'Für Gerichte ohne Nährwertangaben – trag einfach die Kalorien ein. Makros sind optional.'),
@@ -1098,7 +1155,6 @@ function openQuickSheet({ meal, date, name = '', init = null, onSaved } = {}) {
       h('button.btn.btn-primary', { type: 'button', onclick: save }, 'Eintragen'),
     ],
   });
-  s.panel.classList.add('nu-sheet');
   return s;
 }
 
@@ -1117,7 +1173,7 @@ function openEntrySheet(entry) {
 
   const delBtn = h('button.btn.btn-danger-tinted.nu-del-btn', { type: 'button', 'aria-label': 'Eintrag löschen', title: 'Löschen', onclick: () => del() }, icon('trash', { size: 20 }));
 
-  const s = sheet({
+  const s = nuSheet({
     title: entry.name || 'Eintrag',
     content: h('div.nu-form.nu-edit',
       h('p.nu-edit-sub', `${formatRelativeDay(entry.date)} · ${mealOf(entry.meal).label}` + (entry.source === 'claude' ? ' · von Claude geschätzt' : '')),
@@ -1126,7 +1182,7 @@ function openEntrySheet(entry) {
       seg),
     actions: [delBtn, saveBtn],
   });
-  s.panel.classList.add('nu-sheet', 'nu-edit-sheet');
+  s.panel.classList.add('nu-edit-sheet');
 
   function save() {
     const cur = store.get('foodLog', entry.id);
@@ -1171,7 +1227,7 @@ function openEntrySheet(entry) {
 // Eigenes Lebensmittel anlegen / bearbeiten
 // ===========================================================================
 
-function openFoodEditor({ food = null, name = '', onSaved } = {}) {
+function openFoodEditor({ food = null, name = '', onSaved, onDeleted } = {}) {
   const isEdit = !!(food && food.id && isCustom(food));
   let unit = (food && food.unit) || 'g';
   const nameInput = h('input.input', { type: 'text', value: isEdit ? food.name : name, placeholder: 'z. B. Lieblingsmüsli', maxlength: 80, autocomplete: 'off' });
@@ -1181,13 +1237,12 @@ function openFoodEditor({ food = null, name = '', onSaved } = {}) {
   const p0 = isEdit && food.portions && food.portions[0];
   const pLabel = h('input.input', { type: 'text', value: p0 ? p0.label : '', placeholder: 'z. B. Riegel', maxlength: 30, autocomplete: 'off' });
   const pAmount = numField(p0 ? p0.amount : null, unit, { label: 'Portionsgröße' });
-  const unitLabels = [];
   const per = () => `je 100 ${unit}`;
   const perEl = h('span.nu-per', per());
   const seg = segmented({
     options: [{ value: 'g', label: 'Gramm (g)' }, { value: 'ml', label: 'Milliliter (ml)' }],
     value: unit,
-    onchange: (v) => { unit = v; perEl.textContent = per(); pAmount.querySelector('.nu-num-unit').textContent = v; unitLabels.forEach((x) => { x.textContent = v; }); },
+    onchange: (v) => { unit = v; perEl.textContent = per(); pAmount.querySelector('.nu-num-unit').textContent = v; },
   });
 
   const content = h('div.nu-form',
@@ -1202,7 +1257,7 @@ function openFoodEditor({ food = null, name = '', onSaved } = {}) {
     h('div.nu-portion-row', pLabel, pAmount),
     isEdit ? h('button.btn.btn-danger-tinted.btn-block.nu-food-del', { type: 'button', onclick: () => del() }, icon('trash', { size: 18 }), 'Lebensmittel löschen') : null);
 
-  const s = sheet({
+  const s = nuSheet({
     title: isEdit ? 'Lebensmittel bearbeiten' : 'Eigenes Lebensmittel',
     content,
     actions: [
@@ -1210,7 +1265,6 @@ function openFoodEditor({ food = null, name = '', onSaved } = {}) {
       h('button.btn.btn-primary', { type: 'button', onclick: () => save() }, 'Speichern'),
     ],
   });
-  s.panel.classList.add('nu-sheet');
   if (!nameInput.value) setTimeout(() => nameInput.focus(), 350);
 
   function save() {
@@ -1248,6 +1302,7 @@ function openFoodEditor({ food = null, name = '', onSaved } = {}) {
     store.remove('foods', food.id);
     s.close();
     notify('Lebensmittel gelöscht', { type: 'info' });
+    onDeleted && onDeleted();
   }
   return s;
 }
@@ -1285,12 +1340,12 @@ function openClaudeSheet({ meal, date, text = '', onAdded } = {}) {
     'aria-label': 'Mahlzeit beschreiben',
   });
   const body = h('div.nu-ai');
-  const s = sheet({
+  const s = nuSheet({
     title: 'Mit Claude schätzen',
     content: body,
     onClose: () => { closed = true; if (ac) ac.abort(); },
   });
-  s.panel.classList.add('nu-sheet', 'nu-ai-sheet');
+  s.panel.classList.add('nu-ai-sheet');
 
   function showInput(error) {
     mount(body,
@@ -1406,9 +1461,9 @@ function openTargetsSheet({ mode: forceMode } = {}) {
     onchange: (v) => { mode = v; draw(); },
   });
 
-  const tile = (label, value, unit, color) => h('div.nu-tt', { style: color ? `--c:${color}` : null },
-    h('span.nu-tt-label', color ? h('i') : null, label),
-    h('span.nu-tt-value', value, h('small', unit)));
+  const trow = (label, value, unit, color, big = false) => h('div.nu-trow' + (big ? '.big' : ''), { style: color ? `--c:${color}` : null },
+    h('span.nu-t-label', color ? h('i') : null, label),
+    h('span.nu-trow-val', value, h('small', unit)));
 
   function autoView() {
     if (!auto) {
@@ -1422,11 +1477,11 @@ function openTargetsSheet({ mode: forceMode } = {}) {
     const goal = GOALS.find((g) => g.key === profile.goal) || GOALS[0];
     const delta = goal.kcalDelta ? ` (${goal.kcalDelta > 0 ? '+' : '−'}${fmtKcal(Math.abs(goal.kcalDelta))} kcal)` : '';
     return h('div.nu-t-auto',
-      h('div.nu-tt-hero', tile('Kalorien', fmtKcal(auto.kcal), 'kcal')),
-      h('div.nu-tt-grid',
-        tile('Eiweiß', fmtG(auto.protein), 'g', 'var(--protein)'),
-        tile('Kohlenhydr.', fmtG(auto.carbs), 'g', 'var(--carbs)'),
-        tile('Fett', fmtG(auto.fat), 'g', 'var(--fat)')),
+      h('div.nu-t-list',
+        trow('Kalorien', fmtKcal(auto.kcal), 'kcal', null, true),
+        trow('Eiweiß', fmtG(auto.protein), 'g', 'var(--protein)'),
+        trow('Kohlenhydrate', fmtG(auto.carbs), 'g', 'var(--carbs)'),
+        trow('Fett', fmtG(auto.fat), 'g', 'var(--fat)')),
       h('p.nu-t-expl',
         `Berechnet aus deinem Profil: ${fmtNum(profile.weightKg)} kg, ${fmtNum(profile.heightCm, 0)} cm${age ? `, ${age} Jahre` : ''}. `,
         `Aktivität: ${act.label.replace(/\s*\(.*\)$/, '')} · Ziel: ${goal.label}${delta}. `,
@@ -1474,7 +1529,7 @@ function openTargetsSheet({ mode: forceMode } = {}) {
 
   function draw() { mount(body, seg, mode === 'auto' ? autoView() : manualView()); }
 
-  const s = sheet({
+  const s = nuSheet({
     title: 'Tagesziele',
     content: body,
     actions: [
@@ -1482,7 +1537,6 @@ function openTargetsSheet({ mode: forceMode } = {}) {
       h('button.btn.btn-primary', { type: 'button', onclick: save }, 'Speichern'),
     ],
   });
-  s.panel.classList.add('nu-sheet');
   draw();
 
   function save() {
@@ -1535,5 +1589,5 @@ function renderCustomFoods(root) {
     store.on('foods', draw),
     store.on('*', (d) => { if (d && (d.type === 'import' || d.type === 'clear')) draw(); }),
   ];
-  return () => offs.forEach((off) => off());
+  return () => { offs.forEach((off) => off()); closeAllSheets(); };
 }

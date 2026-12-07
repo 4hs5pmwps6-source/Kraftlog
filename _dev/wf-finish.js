@@ -11,14 +11,13 @@ export const meta = {
 }
 
 const SCRATCH = '/tmp/claude-0/s/388964420771/scratchpad'
-const buildReport = JSON.stringify(args || [], null, 2)
 const E2E = 'node /home/user/kraftlog-dev/e2e.mjs'
 
 phase('Integrate')
 const integ = await agent(`You are the integration lead for "KraftLog", an iPhone PWA (German UI) in /home/user/kraftlog
 (dev server running at http://127.0.0.1:8765/index.html — do not start another). Read /home/user/kraftlog-dev/SPEC.md,
-then the whole codebase. Six agents built the areas in parallel; their reports (foundation requests, known issues):
-${buildReport}
+then the whole codebase. Six agents built the areas in parallel. Their full reports (summary, foundation_requests, known_issues,
+flows_tested) are in /home/user/kraftlog-dev/reports.json — read that file completely.
 
 Your job (you may edit ANY file, foundation included):
 1. Apply sensible foundation requests; resolve known issues; make sure cross-module contracts match (startWorkout,

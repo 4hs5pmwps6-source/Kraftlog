@@ -1116,8 +1116,10 @@ function renderForm(root) {
   const dataParts = [];
   if (recentCount) dataParts.push(`${recentCount} ${recentCount === 1 ? 'Training' : 'Trainings'}`);
   if (active) dataParts.push('aktueller Plan');
-  if (recentCount) dataParts.push('Leistungen');
-  const dataSub = dataParts.length ? `Letzte 8 Wochen: ${dataParts.join(', ')}` : 'Noch keine Trainings erfasst';
+  if (recentCount) dataParts.push('deine Leistungen');
+  const dataSub = dataParts.length
+    ? `Letzte 8 Wochen: ${dataParts.slice(0, -1).join(', ')}${dataParts.length > 1 ? ' und ' : ''}${dataParts[dataParts.length - 1]} – damit Claude an deinen Stand anknüpft`
+    : 'Noch keine Trainings erfasst – später kannst du sie mitschicken';
 
   const handoff = draft.handoff;
   const showResume = handoff && handoff.at && Date.now() - handoff.at < 14 * DAY_MS;
@@ -1192,7 +1194,7 @@ function renderForm(root) {
               icon('chat', { size: 20 }), 'Direkt hier mit Claude chatten'),
             h('p.co-cta-caption', 'Über deinen API-Schlüssel – meist nur wenige Cent pro Plan.'),
           ]
-        : h('button.co-keyhint', { type: 'button', onclick: () => navigate('#/profile') },
+        : h('button.co-keyhint', { type: 'button', onclick: () => navigate('#/profile/claude') },
             h('span.co-keyhint-icon', icon('key', { size: 17, stroke: 2.2 })),
             h('span.co-keyhint-main', h('strong', 'Optional: direkt in der App chatten'), h('span', 'Mit eigenem API-Schlüssel – im Profil hinterlegen')),
             icon('chevronRight', { size: 18, cls: 'co-chev' }))),
@@ -1387,7 +1389,7 @@ function renderHandoff(root) {
     steps,
     section('Claudes Antwort',
       h('div.card.co-paste',
-        h('button.btn.btn-ai.btn-block.btn-large.co-paste-btn', { type: 'button', onclick: pasteFromClipboard }, icon('paste', { size: 22 }), 'Aus Zwischenablage einfügen'),
+        h('button.btn.btn-ai.btn-block.co-paste-btn', { type: 'button', onclick: pasteFromClipboard }, icon('paste', { size: 21 }), 'Aus Zwischenablage einfügen'),
         h('div.co-or', h('span', 'oder hier einfügen'), clearBtn),
         ta,
         status,
@@ -1490,6 +1492,9 @@ function renderPreview(root, ctx) {
   if (!parsed.ok) { navigate(ROUTE + '/claude', { replace: true }); return null; }
   ctx.setTabbarHidden(true);
   let saving = false;
+  let toasts = [];
+  const note = (msg, opts) => { toasts.push(toast(msg, opts)); };
+  const dismissToasts = () => { toasts.forEach((d) => d()); toasts = []; };
 
   const nameInput = h('textarea.co-name-input', {
     rows: 1, maxlength: 80, 'aria-label': 'Name des Plans', enterkeyhint: 'done', spellcheck: 'false',
@@ -1515,17 +1520,17 @@ function renderPreview(root, ctx) {
       if (!ids || !ids.length) return;
       overrides[e.key] = { id: ids[0] };
       draft = patchDraft({ overrides });
-      toast(`Ersetzt durch „${getExercise(ids[0]).name}“`, { type: 'success' });
+      note(`Ersetzt durch „${getExercise(ids[0]).name}“`, { type: 'success' });
     } else if (v === 'restore') {
       delete overrides[e.key];
       draft = patchDraft({ overrides });
     } else if (v === 'remove') {
       const resolvedNow = resolvePlan(parsed.plan, overrides);
       const remaining = resolvedNow.days[di].exercises.filter((x) => !x.removed).length;
-      if (remaining <= 1) { toast('Ein Trainingstag braucht mindestens eine Übung.', { type: 'error' }); return; }
+      if (remaining <= 1) { note('Ein Trainingstag braucht mindestens eine Übung.', { type: 'error' }); return; }
       overrides[e.key] = { remove: true };
       draft = patchDraft({ overrides });
-      toast(`„${e.name}“ entfernt`, {
+      note(`„${e.name}“ entfernt`, {
         action: { label: 'Rückgängig', onclick: () => { const o = { ...readDraft().overrides }; delete o[e.key]; draft = patchDraft({ overrides: o }); draw(); } },
       });
     }
@@ -1556,6 +1561,7 @@ function renderPreview(root, ctx) {
     try {
       const saved = materializePlan(resolved, { name: nameInput.value.trim() || resolved.name });
       patchDraft({ handoff: null, pasted: '', overrides: {}, planName: '' });
+      dismissToasts();
       toast('Plan gespeichert und aktiviert', { type: 'success' });
       navigate(`#/plans/${encodeURIComponent(saved.id)}`, { replace: true });
     } catch (err) {
@@ -1576,7 +1582,10 @@ function renderPreview(root, ctx) {
       h('button.btn.btn-primary.btn-large.btn-block', { type: 'button', onclick: save }, icon('check', { size: 20, stroke: 2.6 }), 'Plan speichern & aktivieren'))),
   );
   draw();
-  return () => { if (document.activeElement === nameInput) patchDraft({ planName: nameInput.value.trim() }); };
+  return () => {
+    dismissToasts();
+    if (!saving && document.activeElement === nameInput) patchDraft({ planName: nameInput.value.trim() });
+  };
 }
 
 // ===========================================================================
@@ -1680,7 +1689,7 @@ function runPending(chatArg) {
     if (!cur || cur.id !== req.chatId) return;
     console.warn('[coach]', err);
     cur.error = err instanceof AiError
-      ? { message: err.message, kind: err.kind }
+      ? { message: err.kind === 'auth' ? 'Der API-Schlüssel ist ungültig. Bitte im Profil unter „Claude-Trainer“ prüfen.' : err.message, kind: err.kind }
       : { message: 'Unerwarteter Fehler: ' + (err && err.message ? err.message : String(err)), kind: 'unknown' };
     saveChat(cur);
   });
@@ -1800,7 +1809,7 @@ function renderChat(root, ctx) {
         h('h3', 'Kein API-Schlüssel hinterlegt'),
         h('p', 'Der Chat in der App braucht einen eigenen Anthropic-API-Schlüssel. Ohne Schlüssel planst du ganz einfach über die Claude-App.'),
         h('button.btn.btn-ai.btn-block', { type: 'button', onclick: () => navigate(ROUTE) }, icon('sparkles', { size: 20 }), 'Mit der Claude-App planen'),
-        h('button.btn.btn-secondary.btn-block', { type: 'button', onclick: () => navigate('#/profile') }, icon('key', { size: 18 }), 'Schlüssel im Profil hinterlegen')));
+        h('button.btn.btn-secondary.btn-block', { type: 'button', onclick: () => navigate('#/profile/claude') }, icon('key', { size: 18 }), 'Schlüssel im Profil hinterlegen')));
     return null;
   }
 
@@ -1882,7 +1891,7 @@ function renderChat(root, ctx) {
         h('p', e.message),
         h('div.co-error-actions',
           e.kind === 'auth' || e.kind === 'nokey'
-            ? h('button.btn.btn-small.btn-secondary', { type: 'button', onclick: () => navigate('#/profile') }, icon('key', { size: 15 }), 'Zum Profil')
+            ? h('button.btn.btn-small.btn-secondary', { type: 'button', onclick: () => navigate('#/profile/claude') }, icon('key', { size: 15 }), 'Zum Profil')
             : null,
           h('button.btn.btn-small.btn-ai-tinted', { type: 'button', onclick: () => { runPending(); } }, icon('repeat', { size: 15 }), 'Erneut versuchen'),
           h('button.btn.btn-small.btn-secondary', {

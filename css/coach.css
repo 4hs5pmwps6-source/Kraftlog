@@ -353,7 +353,8 @@ body.has-banner .co-bar-spacer { height: 156px; }
 }
 .co-plancard-unknown { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 13px; color: var(--ai); font-weight: 500; }
 .co-plancard-actions { display: flex; gap: 8px; margin-top: 12px; }
-.co-plancard-actions .btn { flex: 1; gap: 5px; min-height: 40px; }
+.co-plancard-actions .btn { flex: 1 1 auto; gap: 5px; min-height: 40px; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+.co-plancard-actions .btn:first-child { flex: 0 0 auto; }
 
 /* Begrüßung */
 .co-welcome { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 8px 8px; }
@@ -404,3 +405,6 @@ body.has-banner .co-chat-bar:not(.kb-open) { bottom: calc(60px + var(--safe-bott
 .co-nokey h3 { margin: 0; font-size: 20px; }
 .co-nokey p { margin: 6px 0 22px; color: var(--text-2); max-width: 320px; line-height: 1.45; }
 .co-nokey .btn + .btn { margin-top: 10px; }
+
+.co-toggle-row .list-row-subtitle { white-space: normal; line-height: 1.32; margin-top: 1px; }
+.co-paste-btn { min-height: 54px; white-space: nowrap; font-size: 17px; padding: 0 14px; border-radius: var(--radius-l); }

@@ -2,6 +2,7 @@
 //
 //   lineChart({ data:[{x, y, ...}], color, height, yFormat, onSelect, ... })  → Element
 //   barChart({ data:[{label, value, ...}], color, height, yFormat, onSelect, ... }) → Element
+//   (alternativ lineChart(el, opts) / barChart(el, opts): rendert in ein vorhandenes Element)
 //   heatmap({ weeks, end, days: Map(dateKey → {level, ...}), onSelect })      → Element
 //   hBars({ rows:[{label, value, valueLabel, color, sub}] })                  → Element
 //
@@ -236,6 +237,7 @@ function setupInteraction(wrap, { count, indexAt, apply, onSelect, describe }) {
       document.addEventListener('pointerdown', docListener, true);
     }
   }
+  let fresh = false; // Auswahl wurde durch die aktuelle Berührung erst gesetzt
   wrap.addEventListener('pointerdown', (e) => {
     if (!count()) return;
     const i = indexAt(e);
@@ -243,8 +245,12 @@ function setupInteraction(wrap, { count, indexAt, apply, onSelect, describe }) {
     // Erneutes Tippen auf denselben Wert (Touch) hebt die Auswahl auf
     if (e.pointerType !== 'mouse' && i === sel && !wrap._stDragged) { select(-1); return; }
     wrap._stDragged = false;
+    fresh = sel < 0;
     select(i);
   });
+  // Beginnt stattdessen ein Scrollen der Seite, die gerade gesetzte Auswahl wieder entfernen
+  wrap.addEventListener('pointercancel', () => { if (fresh) select(-1); fresh = false; });
+  wrap.addEventListener('pointerup', () => { fresh = false; });
   wrap.addEventListener('pointermove', (e) => {
     if (!count()) return;
     if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) {
@@ -268,6 +274,12 @@ function setupInteraction(wrap, { count, indexAt, apply, onSelect, describe }) {
   };
 }
 
+/** lineChart(el, opts) / barChart(el, opts): Diagramm in ein vorhandenes Element einsetzen. */
+function intoElement(el, chart) {
+  mount(el, chart);
+  return chart;
+}
+
 function emptyOverlay(text) {
   return h('div.st-chart-empty', h('span', text));
 }
@@ -281,9 +293,11 @@ function emptyOverlay(text) {
  * data: [{ x: ms, y: number, title?, valueText?, unit? }] (wird nach x sortiert)
  * Optionen: color (CSS-Farbe), height, yFormat(v) für Achse, valueFormat(v) für Tooltip, unit,
  *   zero (y ab 0), minSpan, integer (nur ganze Teilstriche), dots ('auto'|true|false), area (true),
- *   onSelect(d|null), empty (Text), label (aria)
+ *   onSelect(d|null), empty (Text), label (aria), animate (Einblenden, Standard true)
  */
-export function lineChart(opts = {}) {
+export function lineChart(target, maybeOpts) {
+  if (target instanceof Element) return intoElement(target, lineChart(maybeOpts || {}));
+  const opts = target || {};
   const {
     color = 'var(--accent)', height = 190, yFormat = (v) => fmtNum(v, 1), valueFormat, unit = '',
     zero = false, minSpan = 0, integer = false, dots = 'auto', area = true, onSelect, empty = 'Noch keine Daten', label = 'Liniendiagramm',
@@ -318,7 +332,7 @@ export function lineChart(opts = {}) {
     const pts = data.map((d) => [sx(d.x), sy(d.y)]);
     geo = { pts, sx, sy, plotB, padT, plotR };
 
-    const anim = performance.now() - born < 400 && !wrap._stNoAnim;
+    const anim = opts.animate !== false && performance.now() - born < 400;
     svg = s('svg', { class: 'st-svg' + (anim ? ' st-anim' : ''), width: '100%', height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
     const defs = s('defs', {},
       s('linearGradient', { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 },
@@ -424,9 +438,11 @@ export function lineChart(opts = {}) {
 /**
  * Säulendiagramm.
  * data: [{ label (x-Achse), value, title?, valueText?, unit?, muted? }]
- * Optionen: color, height, yFormat(v), valueFormat(v), unit, onSelect, empty, label, labelEvery, avg (Referenzlinie)
+ * Optionen: color, height, yFormat(v), valueFormat(v), unit, onSelect, empty, label, avg (Referenzlinie), animate
  */
-export function barChart(opts = {}) {
+export function barChart(target, maybeOpts) {
+  if (target instanceof Element) return intoElement(target, barChart(maybeOpts || {}));
+  const opts = target || {};
   const {
     color = 'var(--accent)', height = 180, yFormat = (v) => fmtNum(v, 0), valueFormat, unit = '',
     onSelect, empty = 'Noch keine Daten', label = 'Balkendiagramm', avg = null,
@@ -456,7 +472,7 @@ export function barChart(opts = {}) {
     const sy = (v) => padT + (1 - v / (tickInfo.max || 1)) * (plotB - padT);
     geo = { slot, plotR, n };
 
-    const anim = performance.now() - born < 400;
+    const anim = opts.animate !== false && performance.now() - born < 400;
     const svg = s('svg', { class: 'st-svg' + (anim ? ' st-anim' : ''), width: '100%', height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
     const grid = s('g', { class: 'st-grid' });
     tickInfo.ticks.forEach((v, i) => {
@@ -470,7 +486,7 @@ export function barChart(opts = {}) {
     const items = data.map((d, i) => {
       const cx = slot * i + slot / 2;
       return { x: cx, x0: cx - barW / 2, x1: cx + barW / 2, label: d.label || '' };
-    });
+    }).filter((it) => it.label);
     const xg = s('g', { class: 'st-xaxis' });
     for (const t of placeLabels(items, 0, plotR + 6)) {
       if (!t.label) continue;
