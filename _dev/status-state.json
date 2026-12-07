@@ -11,8 +11,8 @@
   "8": "done",
   "9": "done",
   "10": "done",
-  "11": "active",
-  "12": "todo"
+  "11": "done",
+  "12": "active"
  },
  "log": [
   {
@@ -126,11 +126,35 @@
   {
    "t": "2026-12-07T15:11:10Z",
    "text": "Schlussprüfung inkl. Offline-Betrieb: gestartet"
+  },
+  {
+   "t": "2026-12-07T15:14:39Z",
+   "text": "Schlussprüfung bestanden: 37/37 Tests, offline alle Tabs, keine Fehler"
+  },
+  {
+   "t": "2026-12-07T15:14:39Z",
+   "text": "App auf GitHub hochgeladen und unter der späteren Adresse getestet"
+  },
+  {
+   "t": "2026-12-07T15:14:39Z",
+   "text": "Bitte jetzt: github.com/4hs5pmwps6-source/Kraftlog → Settings → Pages → Branch: main, / (root) → Save"
+  },
+  {
+   "t": "2026-12-07T15:14:39Z",
+   "text": "Schlussprüfung inkl. Offline-Betrieb: fertig"
+  },
+  {
+   "t": "2026-12-07T15:14:39Z",
+   "text": "Veröffentlichen auf GitHub Pages: gestartet"
   }
  ],
- "force": {},
+ "force": {
+  "11": "done",
+  "12": "active"
+ },
  "notes": {
-  "9": "Schutzregeln (CSP), geprüfter Import, sichere Links – Tests grün"
+  "9": "Schutzregeln (CSP), geprüfter Import, sichere Links – Tests grün",
+  "12": "Wartet auf Sie: GitHub Pages einschalten (1 Minute, Anleitung unten im Verlauf)"
  },
  "parallel": 1,
  "dead": [
@@ -146,6 +170,8 @@
   "8": 1796651293.0263114,
   "9": 1796652295.883307,
   "10": 1796654278.8759377,
-  "11": 1796656270.4247766
- }
+  "11": 1796656270.4247766,
+  "12": 1796656479.6750743
+ },
+ "eta": "Online, sobald GitHub Pages eingeschaltet ist (danach ca. 1–2 Minuten)"
 }

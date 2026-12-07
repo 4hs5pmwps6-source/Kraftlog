@@ -4,7 +4,11 @@ KraftLog ist eine **Web-App (PWA)**. Sie wird einmal über eine Internetadresse 
 auf den Home-Bildschirm gelegt. Danach startet sie wie eine normale App: im Vollbild, ohne Browserleiste und
 auch **offline**. Nur der Claude-Trainer braucht Internet.
 
-Für die Installation muss der App-Ordner **einmal über HTTPS** erreichbar sein. Das ist kostenlos möglich.
+**Deine Adresse: https://4hs5pmwps6-source.github.io/Kraftlog/** – in Safari öffnen und wie unten beschrieben
+installieren.
+
+Für die Installation muss der App-Ordner **einmal über HTTPS** erreichbar sein. Das ist kostenlos möglich und
+für dich bereits erledigt. Die folgenden Wege brauchst du nur, falls du die App woanders hosten willst.
 
 ## Weg A: GitHub Pages (empfohlen, kostenlos, dauerhaft)
 
@@ -16,9 +20,6 @@ Für die Installation muss der App-Ordner **einmal über HTTPS** erreichbar sein
 4. Im Repository: **Settings → Pages → Build and deployment → Source: „Deploy from a branch“**,
    Branch `main`, Ordner `/ (root)` → **Save**.
 5. Nach 1–2 Minuten erscheint dort die Adresse, z. B. `https://DEINNAME.github.io/kraftlog/`.
-
-> Tipp: Wenn du dein GitHub-Konto mit Claude verbindest (https://claude.ai/connect-github) und das leere
-> Repository anlegst, kann Claude die Schritte 3 und 4 für dich erledigen.
 
 ## Weg B: Netlify Drop (ohne GitHub, braucht einen Computer)
 
