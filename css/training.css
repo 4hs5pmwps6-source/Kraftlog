@@ -110,7 +110,7 @@
 /* ------------------------------------------------------------ Laufendes Training */
 
 .tr-wo { padding-bottom: 8px; }
-.page.tr-has-rest { padding-bottom: 104px; }
+.page.tr-has-rest { padding-bottom: 124px; }
 
 .tr-bar {
   position: sticky; top: 0; z-index: 30;
@@ -139,7 +139,16 @@
 .tr-ex-list .card + .card { margin-top: 0; }
 .tr-ex-list:empty { display: none; }
 
-.tr-ex { padding: 14px 12px 12px; }
+.tr-ex { padding: 14px 12px 12px; transition: box-shadow .3s ease; }
+/* Übung komplett: Kärtchen bekommt einen grünen Rand, das Symbol wird zum Haken */
+.tr-ex.all-done { box-shadow: var(--shadow-1), inset 0 0 0 1.5px color-mix(in srgb, var(--success) 45%, transparent); }
+.tr-ex.all-done .tr-ex-title .tr-dot { --dot: var(--success); font-size: 0; background: var(--success); color: #fff; }
+.tr-ex.just-completed .tr-ex-title .tr-dot { animation: tr-pop .45s var(--ease); }
+.tr-ex.all-done .tr-ex-title .tr-dot::after {
+  content: ""; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .tr-ex.tr-flash { animation: tr-glow 1s ease; }
 .tr-ex-head { display: flex; align-items: center; gap: 6px; }
 .tr-ex-title {
@@ -253,31 +262,44 @@
 .tr-rest {
   position: fixed; z-index: 45; left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right));
   bottom: calc(8px + var(--safe-bottom)); max-width: 704px; margin: 0 auto;
-  padding: 14px 12px 12px 16px; border-radius: 22px; overflow: hidden;
-  background: var(--bg-elevated); box-shadow: 0 10px 34px rgba(0, 0, 0, .18), 0 0 0 .5px var(--separator);
+  display: flex; flex-direction: column;
+  padding: 12px 12px 14px 16px; border-radius: 24px; overflow: hidden;
+  background: var(--bg-elevated); box-shadow: 0 12px 36px rgba(0, 0, 0, .18), 0 0 0 .5px var(--separator);
   transform: translateY(calc(100% + 24px)); transition: transform .38s var(--ease), background-color .25s;
 }
 .tr-rest.show { transform: none; }
 body.tr-typing .tr-rest, body.sheet-open .tr-rest { transform: translateY(calc(100% + 24px)); }
-.tr-rest-bar { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--fill); }
-.tr-rest-bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .26s linear; border-radius: 0 3px 3px 0; }
+/* Restzeit als gut sichtbarer Balken unter der Zeile (läuft von voll nach leer) */
+.tr-rest-bar { order: 3; height: 6px; margin: 12px 4px 0 0; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.tr-rest-bar > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent-gradient); transition: width .26s linear; }
+.tr-rest.ending .tr-rest-bar > span { background: var(--accent); }
 .tr-rest-row { display: flex; align-items: center; gap: 10px; }
 .tr-rest-info { flex: 1 0 auto; display: flex; flex-direction: column; }
-.tr-rest-label { display: block; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-rest-time { font-family: var(--font-rounded); font-size: 33px; font-weight: 750; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tr-rest-label {
+  display: flex; align-items: center; gap: 6px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tr-rest-label::before {
+  content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  animation: tr-rest-blink 1.6s ease-in-out infinite;
+}
+@keyframes tr-rest-blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.tr-rest-time { font-family: var(--font-rounded); font-size: 36px; font-weight: 750; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .tr-rest.ending .tr-rest-time { color: var(--accent); }
-.tr-rest-actions { display: flex; gap: 5px; flex: 0 1 auto; min-width: 0; }
+.tr-rest-actions { display: flex; gap: 6px; flex: 0 1 auto; min-width: 0; }
 .tr-rest-btn {
-  height: 46px; min-width: 52px; padding: 0 8px; border: 0; border-radius: 13px; background: var(--fill); color: var(--text);
+  height: 46px; min-width: 54px; padding: 0 8px; border: 0; border-radius: 14px; background: var(--fill); color: var(--text);
   font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .tr-rest-btn:active { transform: scale(.95); background: var(--fill-strong); }
-.tr-rest-btn.tr-rest-skip { background: var(--accent); color: #fff; padding: 0 12px; }
+.tr-rest-btn.tr-rest-skip { background: var(--accent); color: #fff; padding: 0 14px; }
 .tr-rest.finished { background: var(--success); }
 .tr-rest.finished .tr-rest-label { color: rgba(255, 255, 255, .86); }
+.tr-rest.finished .tr-rest-label::before { background: #fff; animation: none; }
 .tr-rest.finished .tr-rest-time { color: #fff; font-size: 28px; white-space: nowrap; }
 .tr-rest.finished .tr-rest-actions { display: none; }
-.tr-rest.finished .tr-rest-bar > span { background: rgba(255, 255, 255, .6); }
+.tr-rest.finished .tr-rest-bar { background: rgba(255, 255, 255, .3); }
+.tr-rest.finished .tr-rest-bar > span { background: #fff; }
 
 /* ------------------------------------------------------------ Zusammenfassung */
 
@@ -452,7 +474,7 @@ body.tr-typing .tr-rest, body.sheet-open .tr-rest { transform: translateY(calc(1
   .tr-rest-actions { flex: 1 1 100%; }
   .tr-rest-btn { flex: 1; min-width: 0; padding: 0 6px; }
   .tr-rest-btn.tr-rest-skip { flex: 1.6; }
-  .page.tr-has-rest { padding-bottom: 150px; }
+  .page.tr-has-rest { padding-bottom: 170px; }
   .tr-tp-time { font-size: 56px; }
   .tr-tp-adj, .tr-tp-adj-spacer { width: 64px; height: 64px; }
   .tr-tp-main { width: 84px; height: 84px; }

@@ -114,6 +114,10 @@
   {
    "t": "2026-12-07T14:37:58Z",
    "text": "Design-Feinschliff (hell & dunkel): gestartet"
+  },
+  {
+   "t": "2026-12-07T14:38:09Z",
+   "text": "Sicherheit: Schutzregeln (CSP), geprüfter Import, sichere Links eingebaut – alle Tests grün"
   }
  ],
  "force": {},

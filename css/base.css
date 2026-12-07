@@ -74,7 +74,7 @@
     --text-2: rgba(235, 235, 245, 0.64);
     --text-3: rgba(235, 235, 245, 0.36);
     --tabbar-bg: rgba(22, 22, 24, 0.84);
-    --shadow-1: none;
+    --shadow-1: 0 0 0 transparent; /* nicht „none“: sonst sind kombinierte box-shadow-Listen ungültig */
     --shadow-2: 0 8px 30px rgba(0, 0, 0, 0.5);
     --backdrop: rgba(0, 0, 0, 0.55);
     --accent-tint: rgba(255, 95, 31, 0.2);
@@ -97,7 +97,7 @@
   --text-2: rgba(235, 235, 245, 0.64);
   --text-3: rgba(235, 235, 245, 0.36);
   --tabbar-bg: rgba(22, 22, 24, 0.84);
-  --shadow-1: none;
+  --shadow-1: 0 0 0 transparent; /* nicht „none“: sonst sind kombinierte box-shadow-Listen ungültig */
   --shadow-2: 0 8px 30px rgba(0, 0, 0, 0.5);
   --backdrop: rgba(0, 0, 0, 0.55);
   --accent-tint: rgba(255, 95, 31, 0.2);
@@ -221,6 +221,7 @@ body.has-banner .view { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom
   display: flex; flex-direction: column; gap: 2px; min-width: 0;
 }
 .stat-tile .stat-label { font-size: 13px; color: var(--text-2); font-weight: 500; display: flex; align-items: center; gap: 5px; }
+.stat-tile .stat-label .icon { color: var(--accent); } /* überall gleich: farbiges Symbol, graue Beschriftung */
 .stat-tile .stat-value { font-family: var(--font-rounded); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .stat-tile .stat-unit { font-size: 15px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
 .stat-tile .stat-sub { font-size: 12px; color: var(--text-3); }
@@ -267,7 +268,8 @@ body.has-banner .view { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom
   flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; border: 0;
   background: var(--fill); color: var(--text); font-size: 15px; font-weight: 500; white-space: nowrap;
 }
-.chip.active { background: var(--text); color: var(--bg); }
+/* Auswahl überall in der Akzentfarbe (Filter, Voreinstellungen, Portionen) */
+.chip.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .chip.accent { background: var(--accent-tint); color: var(--accent); }
 .badge {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px;
@@ -289,8 +291,13 @@ body.has-banner .view { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom
   border: 0; background: var(--card); color: var(--text); font-size: 17px; /* ≥16px: kein Zoom auf iOS */
   outline: none; box-shadow: inset 0 0 0 1px var(--separator); -webkit-appearance: none; appearance: none;
 }
-.card .input, .sheet .input { background: var(--fill); box-shadow: none; }
-.input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.card .input { background-color: var(--fill); box-shadow: none; }
+/* In Sheets wie iOS-Zellen: helles Feld auf grauem Sheet-Grund (dunkel: eine Stufe heller als das Sheet) */
+.sheet .input { background-color: var(--card); box-shadow: inset 0 0 0 .5px var(--separator); }
+.sheet .card .input { background-color: var(--fill); box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet .input:not(.search-field .input) { background-color: var(--card-2); } }
+:root[data-theme="dark"] .sheet .input:not(.search-field .input) { background-color: var(--card-2); }
+.input:focus, .sheet .input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 textarea.input { min-height: 110px; resize: vertical; line-height: 1.4; }
 select.input {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -365,7 +372,7 @@ button.list-row:active { background: var(--fill); }
 .empty-state { text-align: center; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; }
 .empty-icon { width: 72px; height: 72px; border-radius: 22px; background: var(--accent-tint); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
 .empty-state h3 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
-.empty-state p { margin: 6px 0 18px; color: var(--text-2); max-width: 300px; }
+.empty-state p { margin: 6px 0 18px; color: var(--text-2); max-width: 300px; font-size: 15px; line-height: 1.45; }
 
 .error-box { margin: 16px 0; padding: 14px 16px; border-radius: var(--radius); background: var(--danger-tint); color: var(--danger); font-size: 15px; }
 .info-box { margin: 12px 0; padding: 12px 14px; border-radius: var(--radius); background: var(--fill); color: var(--text-2); font-size: 14px; line-height: 1.45; display: flex; gap: 10px; }

@@ -143,6 +143,7 @@ function nuSheet(opts) {
   let s = null;
   const onClose = opts.onClose;
   s = sheet({ ...opts, onClose: (r) => { openSheets.delete(s); onClose && onClose(r); } });
+  s.panel.classList.add('nu-sheet'); // einheitliche Eingabefelder (weiß auf grauem Sheet) für alle Ernährungs-Sheets
   openSheets.add(s);
   return s;
 }
@@ -826,8 +827,9 @@ function foodHead(food) {
     h('span.nu-dot.nu-dot-l', { style: `--c:${cat.color}` }, (food.name || '?').slice(0, 1).toUpperCase()),
     h('div.nu-food-head-main',
       h('h3', food.name),
-      h('p', food.derived ? 'Aus deinem Eintrag' : cat.label,
-        ` · ${fmtKcal(food.kcal)} kcal · E ${fmtG(food.protein)} · K ${fmtG(food.carbs)} · F ${fmtG(food.fat)} g je 100 ${food.unit === 'ml' ? 'ml' : 'g'}`)));
+      h('p', food.derived ? 'Aus deinem Eintrag' : cat.label),
+      // Geschützte Leerzeichen: Zahl und Einheit bleiben beim Umbruch zusammen.
+      h('p.nu-food-head-per', `${fmtKcal(food.kcal)}\u00a0kcal · E\u00a0${fmtG(food.protein)}\u00a0g · K\u00a0${fmtG(food.carbs)}\u00a0g · F\u00a0${fmtG(food.fat)}\u00a0g je\u00a0100\u00a0${food.unit === 'ml' ? 'ml' : 'g'}`)));
 }
 
 function foodDot(food) {

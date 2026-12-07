@@ -56,7 +56,7 @@ const GOAL_KEYS = GOAL_OPTS.map((g) => g.key);
 const EXPERIENCE_OPTS = [
   { value: 'anfaenger', label: 'Einsteiger', hint: 'Weniger als 1 Jahr regelmäßiges Krafttraining', prompt: 'Einsteiger (weniger als 1 Jahr regelmäßiges Krafttraining)' },
   { value: 'fortgeschritten', label: 'Fortgeschritten', hint: '1–3 Jahre regelmäßiges Krafttraining', prompt: 'Fortgeschritten (1–3 Jahre regelmäßiges Krafttraining)' },
-  { value: 'profi', label: 'Profi', hint: 'Mehr als 3 Jahre, Technik sitzt', prompt: 'Sehr erfahren (mehr als 3 Jahre regelmäßiges Krafttraining)' },
+  { value: 'profi', label: 'Erfahren', hint: 'Mehr als 3 Jahre, Technik sitzt', prompt: 'Sehr erfahren (mehr als 3 Jahre regelmäßiges Krafttraining)' },
 ];
 
 const EQUIP_OPTS = [
@@ -1994,6 +1994,19 @@ function renderChat(root, ctx) {
       h('div.co-chips', chips.map((c) => h('button.co-chip', { type: 'button', onclick: () => submit(c) }, c))));
   }
 
+  // Kopf über dem Verlauf: zeigt, was Claude schon über dich weiß (wie die Kontaktkarte in Nachrichten).
+  function chatIntro() {
+    const d = readDraft();
+    const goal = GOAL_OPTS.find((g) => g.key === d.goal);
+    const eq = EQUIP_OPTS.find((o) => o.value === d.equipment);
+    const tags = [goal && goal.label, `${d.days} Tage · ${d.minutes} Min.`, eq && eq.title].filter(Boolean);
+    return h('div.co-intro',
+      h('div.co-intro-avatar', icon('sparkles', { size: 26, stroke: 1.9 })),
+      h('p.co-intro-title', 'Claude-Trainer'),
+      h('p.co-intro-text', d.includeData ? 'Kennt deine Angaben und deine Trainingsdaten der letzten 8 Wochen' : 'Kennt deine Angaben aus dem Fragebogen'),
+      h('div.co-intro-tags', tags.map((t) => h('span', t))));
+  }
+
   function draw() {
     if (disposed) return;
     const chat = loadChat();
@@ -2002,6 +2015,7 @@ function renderChat(root, ctx) {
     const prevCount = list.childElementCount;
     const items = [];
     if (!chat.messages.length && !chat.pending) items.push(welcome());
+    else items.push(chatIntro());
     const lastIdx = chat.messages.length - 1;
     chat.messages.forEach((msg, idx) => {
       if (msg.role === 'user') {
@@ -2044,6 +2058,11 @@ function renderChat(root, ctx) {
       else items.push(errorBubble(chat));
     } else {
       typingTimers.forEach(clearTimeout);
+    }
+    // Aufeinanderfolgende Antworten von Claude wie in Nachrichten gruppieren: Avatar nur an der letzten Blase.
+    for (let i = 0; i < items.length - 1; i++) {
+      const a = items[i].classList, b = items[i + 1].classList;
+      if (a.contains('assistant') && b.contains('assistant') && !a.contains('co-msg-error') && !b.contains('co-msg-error')) a.add('grouped');
     }
     mount(list, items);
     updateSend();

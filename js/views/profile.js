@@ -1056,7 +1056,7 @@ function renderProfile(root, ctx) {
   // ------------------------------------------------- Training-Einstellungen
 
   function trainingSettingsSection(s) {
-    return section('Training',
+    return section('Im Training',
       h('div.list-group',
         row({ ic: 'timer', color: '#ff9f0a', title: 'Standard-Pause', value: `${fmtRest(s.defaultRest)} Min.`, onclick: editRest }),
         row({ ic: 'scale', color: '#8e8e93', title: 'Gewichtsschritt', value: `${fmtNum(s.weightStep, 2)} kg`, onclick: editWeightStep }),

@@ -499,7 +499,7 @@ function renderEditor(root, ctx, id) {
 
   function editorExRow(day, pe, j, reordering) {
     const ex = getExercise(pe.exerciseId);
-    const dot = h('span.pl-ed-dot', { style: `background:${MUSCLE_COLORS[ex.muscle] || 'var(--accent)'}` }, ex.name.slice(0, 1));
+    const dot = h('span.pl-ed-dot', { style: `--dot:${MUSCLE_COLORS[ex.muscle] || 'var(--accent)'}` }, ex.name.slice(0, 1));
     const main = h('span.pl-ed-exmain',
       h('span.pl-ed-exname', ex.name),
       h('span.pl-ed-exmeta', exerciseMeta(pe)),
@@ -690,7 +690,7 @@ function renderEditor(root, ctx, id) {
   }
 
   // ----- Grundgerüst
-  const saveTop = h('button.btn.btn-primary.btn-small.pl-ed-savetop', { type: 'button', onclick: save }, 'Sichern');
+  const saveTop = h('button.btn.btn-primary.btn-small.pl-ed-savetop', { type: 'button', onclick: save }, 'Speichern');
   mount(root,
     header({ title: id ? 'Plan bearbeiten' : 'Neuer Plan', back: leave, backLabel: id ? 'Zurück' : 'Pläne', actions: [saveTop] }),
     restored ? h('div.info-box.pl-restored', icon('info', { size: 20 }),

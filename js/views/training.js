@@ -567,7 +567,7 @@ function createEditor({ getW, mode, commit, onAddExercise }) {
         h('span.tr-set-head-check', icon('check', { size: 14, stroke: 3 }))),
       rows) : h('p.tr-ex-nosets', 'Noch keine Sätze.');
 
-    return h('div.card.tr-ex' + (allDone ? '.all-done' : ''), { dataset: { ex: ex.id } },
+    return h('div.card.tr-ex' + (allDone ? '.all-done' : '') + (allDone && justDone ? '.just-completed' : ''), { dataset: { ex: ex.id } },
       head,
       infoLines.length ? h('div.tr-ex-info', infoLines) : null,
       table,
@@ -1042,7 +1042,7 @@ function renderWorkout(root, ctx) {
     restLabel.textContent = st.label ? `Pause · ${st.label}` : 'Pause';
     restTime.textContent = fmtClock(st.remaining);
     restPanel.classList.toggle('ending', st.remaining <= 5);
-    restFill.style.width = `${(1 - st.progress) * 100}%`;
+    restFill.style.width = `${st.progress * 100}%`; // Restzeit: Balken läuft leer
     showRest(true);
   }
   function showRest(on) {
